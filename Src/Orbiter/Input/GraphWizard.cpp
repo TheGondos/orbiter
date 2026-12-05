@@ -1,6 +1,7 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 
 #include "Graph.h"
+#include "GraphWizardIndicators.h"
 #include "OrbiterAPI.h"
 #include "NodeJoystick.h"
 #include "Joystick.h"
@@ -11,352 +12,12 @@
 #include "IconsFontAwesome6.h"
 
 #include <chrono>
-#include <cmath>
 #include <imgui.h>
 #include "implot.h"
-#include <algorithm>
 #include <array>
 #include <optional>
 
 extern TimeData td;
-
-static ImVec2 ADIRotate(ImVec2 p, float angle)
-{
-    const float c = cosf(angle);
-    const float s = sinf(angle);
-    return ImVec2(p.x * c - p.y * s, p.x * s + p.y * c);
-}
-
-static ImVec2 ADITransform(ImVec2 p, ImVec2 center, float angle)
-{
-    const ImVec2 rp = ADIRotate(p, angle);
-    return ImVec2(center.x + rp.x, center.y + rp.y);
-}
-
-static void ADIDrawCloud(ImDrawList* dl, ImVec2 center, float scale, float bank, ImU32 color)
-{
-    const ImVec2 offsets[] = {
-        {-12.0f,  0.0f},
-        {  0.0f, -5.0f},
-        { 12.0f,  0.0f}
-    };
-
-    const float radii[] = { 9.0f, 13.0f, 9.0f };
-
-    for(int i = 0; i < 3; ++i) {
-        const ImVec2 offset(offsets[i].x * scale, offsets[i].y * scale);
-        const ImVec2 p = ADIRotate(offset, bank);
-
-        dl->AddCircleFilled(ImVec2(center.x + p.x, center.y + p.y), radii[i] * scale, color);
-    }
-}
-
-// pitch/bank/yaw are in [-1;1], just treat them as radian for illustration purposes
-static void DrawADI(ImVec2 size, float pitch, float bank, float yaw)
-{
-    ImVec2 cursorPos = ImGui::GetCursorScreenPos();
-    ImDrawList *dl  = ImGui::GetWindowDrawList();
-    ImVec2 center = cursorPos + size / 2.0f;
-    float radius = size.x / 2.0f - 6.0f;
-
-    // Radius plus bezel
-    const float extradius = radius + 6.0f;
-    const ImVec2 topleft(center.x - extradius, center.y - extradius);
-    const ImVec2 bottomright(center.x + extradius, center.y + extradius);
-    dl->PushClipRect(topleft, bottomright);
-
-    bank = -bank;
-
-    const ImU32 sky       = IM_COL32(45, 145, 205, 255);
-    const ImU32 ground    = IM_COL32(135, 85, 48, 255);
-    const ImU32 white     = IM_COL32(240, 240, 235, 255);
-    const ImU32 bezel     = IM_COL32(35, 38, 42, 255);
-    const ImU32 bezelEdge = IM_COL32(100, 105, 110, 255);
-
-    // Background colour used to mask everything outside the instrument.
-    const ImGuiStyle& style = ImGui::GetStyle();
-    const ImU32 bgCol = ImColor(style.Colors[ImGuiCol_ChildBg]);
-
-    // Pitch moves the horizon vertically.
-    float horizon = sinf(pitch) * radius * 1.5f;
-
-    // Yaw moves the scenery horizontally.
-    // Positive yaw makes the scenery move left.
-    float cloudOffset = -sinf(yaw) * radius * 1.5f;//0.65f;
-
-    // -------------------------------------------------
-    // Sky and ground
-    // -------------------------------------------------
-
-    const float extent = radius * 2.0f;
-
-    ImVec2 skyPoints[] = {
-        {-extent, -extent},
-        { extent, -extent},
-        { extent, horizon},
-        {-extent, horizon}
-    };
-
-    ImVec2 groundPoints[] = {
-        {-extent, horizon},
-        { extent, horizon},
-        { extent, extent},
-        {-extent, extent}
-    };
-
-    for(ImVec2& p: skyPoints)
-        p = ADITransform(p, center, bank);
-
-    for(ImVec2& p: groundPoints)
-        p = ADITransform(p, center, bank);
-
-    dl->AddConvexPolyFilled(skyPoints, 4, sky);
-    dl->AddConvexPolyFilled(groundPoints, 4, ground);
-
-    // -------------------------------------------------
-    // Clouds
-    // -------------------------------------------------
-
-    struct Cloud {
-        float x, y, scale;
-    };
-
-    static constexpr Cloud clouds[] = {
-        {-0.48f, -0.42f, 0.75f},
-        { 0.05f, -0.62f, 0.90f},
-        { 0.48f, -0.30f, 0.65f}
-    };
-
-    for(const Cloud& cloud: clouds) {
-        float x = cloud.x * radius + cloudOffset;
-        float y = cloud.y * radius + horizon;
-
-        ImVec2 p = ADITransform(ImVec2(x, y), center, bank);
-
-        ADIDrawCloud(dl, p, cloud.scale, bank, white);
-    }
-
-    // -------------------------------------------------
-    // Circular mask
-    // -------------------------------------------------
-
-    // Hide everything outside the circular instrument.
-    dl->AddCircle(center, radius * 1.5f, bgCol, 64, radius);
-
-    // -------------------------------------------------
-    // Horizon line
-    // -------------------------------------------------
-
-    if(fabsf(horizon) < radius) {
-        float x = sqrtf(radius * radius - horizon * horizon);
-
-        ImVec2 p1 = ADITransform(ImVec2(-x, horizon), center, bank);
-        ImVec2 p2 = ADITransform(ImVec2( x, horizon), center, bank);
-
-        dl->AddLine(p1, p2, white, 2.0f);
-    }
-
-    // -------------------------------------------------
-    // Fixed spacecraft reference symbol
-    // -------------------------------------------------
-
-    float wing = radius * 0.28f;
-
-    dl->AddLine(ImVec2(center.x - wing, center.y),
-                ImVec2(center.x - radius * 0.06f, center.y),
-                white, 4.0f);
-
-    dl->AddLine(ImVec2(center.x + radius * 0.06f, center.y),
-                ImVec2(center.x + wing, center.y),
-                white, 4.0f);
-
-    dl->AddCircle(center, radius * 0.055f, white, 16, 2.0f);
-
-    // -------------------------------------------------
-    // Instrument bezel
-    // -------------------------------------------------
-
-    dl->AddCircle(center, radius + 5.0f, bezel, 64);
-    dl->AddCircle(center, radius + 5.0f, bezelEdge, 64, 2.0f);
-    dl->AddCircle(center, radius, bezel, 64, 2.0f);
-
-    dl->PopClipRect();
-
-    ImGui::Dummy(ImVec2(2.0f*extradius, 2.0f*extradius));
-}
-
-
-static void DrawEngineIndicator(ImVec2 size, float val)
-{
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    ImVec2 pos = ImGui::GetCursorScreenPos();
-
-    float mainPower  = std::clamp( val, 0.0f, 1.0f);
-    float retroPower = std::clamp(-val, 0.0f, 1.0f);
-
-    const float width = size.x;
-    const float height = size.y;
-
-    const float left = pos.x;
-    const float right = pos.x + width;
-    const float top = pos.y;
-    const float bottom = pos.y + height;
-
-    const float mainHeight = height * 0.75f;
-    const float retroHeight = height * 0.25f;
-    const float centerY = top + mainHeight;
-
-    const float columnWidth = width * 0.45f;
-    const float columnLeft = pos.x + (width - columnWidth) * 0.5f;
-    const float columnRight = columnLeft + columnWidth;
-
-    const ImU32 background = IM_COL32(35, 38, 42, 255);
-    const ImU32 green = IM_COL32(45, 190, 100, 255);
-    const ImU32 red = IM_COL32(210, 65, 55, 255);
-    const ImU32 tick = IM_COL32(175, 180, 185, 255);
-    const ImU32 outline = IM_COL32(100, 105, 110, 255);
-
-    // Background
-    dl->AddRectFilled(ImVec2(columnLeft, top), ImVec2(columnRight, bottom), background);
-
-    // Main engine: grows upwards from neutral
-    const float mainFill = mainHeight * mainPower;
-
-    if(mainFill > 0.0f) {
-        dl->AddRectFilled(ImVec2(columnLeft, centerY - mainFill), ImVec2(columnRight, centerY), green);
-    }
-
-    // Retrothrusters: grows downwards from neutral
-    const float retroFill = retroHeight * retroPower;
-
-    if(retroFill > 0.0f) {
-        dl->AddRectFilled(ImVec2(columnLeft, centerY), ImVec2(columnRight, centerY + retroFill), red);
-    }
-
-    // Tick marks
-    constexpr int mainTicks = 12;
-    constexpr int retroTicks = 4;
-
-    for(int i = 0; i <= mainTicks; ++i) {
-        float y = top + mainHeight * i / mainTicks;
-        float tickWidth = (i % 3 == 0) ? width * 0.32f : width * 0.18f;
-
-        dl->AddLine(ImVec2(pos.x + (width - tickWidth) * 0.5f, y), ImVec2(pos.x + (width + tickWidth) * 0.5f, y), tick, 1.0f);
-    }
-
-    for(int i = 1; i <= retroTicks; ++i) {
-        float y = centerY + retroHeight * i / retroTicks;
-        float tickWidth = (i % 2 == 0) ? width * 0.32f : width * 0.18f;
-
-        dl->AddLine(ImVec2(pos.x + (width - tickWidth) * 0.5f, y), ImVec2(pos.x + (width + tickWidth) * 0.5f, y), tick, 1.0f);
-    }
-
-    // Outline
-    dl->AddRect(ImVec2(columnLeft, top), ImVec2(columnRight, bottom), outline);
-
-    // Stronger neutral reference line
-    dl->AddLine(ImVec2(left, centerY), ImVec2(right, centerY), tick, 2.0f);
-
-    // Legend
-    const float legendX = columnRight + 12.0f;
-    const float legendOffset = ImGui::GetTextLineHeight() * 0.5f;
-
-    dl->AddText(ImVec2(legendX, top + mainHeight * 0.5f - legendOffset), green, "MAIN");
-    dl->AddText(ImVec2(legendX, centerY + retroHeight * 0.5f - legendOffset), red, "RETRO");
-
-    ImGui::Dummy(size);
-}
-
-struct Star {
-    float x, y;
-    float size;
-    float brightness;
-};
-
-static void DrawStarfield(ImVec2 size, float yaw, float pitch)
-{
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    ImVec2 pos = ImGui::GetCursorScreenPos();
-    ImVec2 center = pos + size * 0.5f;
-
-    float radius = std::min(size.x, size.y) * 0.5f - 5.0f;
-
-    const ImU32 background = IM_COL32(5, 8, 19, 255);
-    const ImU32 bezel = IM_COL32(65, 70, 85, 255);
-
-    // Background
-    dl->AddCircleFilled(center, radius, background, 64);
-
-    static constexpr Star stars[] = {
-        {-0.80f, -0.65f, 1.2f, 180},
-        {-0.55f, -0.25f, 1.8f, 255},
-        {-0.25f, -0.75f, 1.0f, 160},
-        { 0.15f, -0.85f, 1.4f, 210},
-        { 0.55f, -0.65f, 1.1f, 180},
-        { 0.82f, -0.35f, 1.8f, 255},
-        {-0.75f,  0.10f, 1.0f, 170},
-        {-0.40f,  0.45f, 1.5f, 220},
-        { 0.05f,  0.15f, 2.0f, 255},
-        { 0.45f,  0.25f, 1.2f, 180},
-        { 0.75f,  0.55f, 1.6f, 230},
-        {-0.15f,  0.80f, 1.1f, 190},
-        { 0.30f,  0.75f, 1.5f, 230},
-        {-0.85f,  0.70f, 1.3f, 200},
-        { 0.90f,  0.05f, 1.0f, 160},
-    };
-
-    const float shiftX = -yaw * radius * 0.65f;
-    const float shiftY =  pitch * radius * 0.65f;
-
-    auto wrap = [](float v, float extent) {
-        return v - extent * floorf(v / extent);
-    };
-
-    dl->PushClipRect(pos, pos + size);
-
-    for(const Star &star: stars)
-    {
-        // Wrap in a square viewport.
-        float x = wrap(star.x * radius + shiftX + radius, 2.0f * radius);
-        float y = wrap(star.y * radius + shiftY + radius, 2.0f * radius);
-
-        ImVec2 p(
-            center.x + x - radius,
-            center.y + y - radius
-        );
-
-        // Keep stars inside the circular viewport.
-        float dx = p.x - center.x;
-        float dy = p.y - center.y;
-
-        if(dx * dx + dy * dy <= radius * radius) {
-            ImU32 color = IM_COL32(210, 220, 255, (int)star.brightness);
-            dl->AddCircleFilled(p, star.size, color);
-        }
-    }
-
-    dl->PopClipRect();
-
-    // Fixed centre reference
-    const ImU32 reference = IM_COL32(100, 190, 255, 220);
-
-    dl->AddLine(
-        ImVec2(center.x - 8, center.y),
-        ImVec2(center.x + 8, center.y),
-        reference, 1.5f
-    );
-
-    dl->AddLine(
-        ImVec2(center.x, center.y - 8),
-        ImVec2(center.x, center.y + 8),
-        reference, 1.5f
-    );
-
-    // Bezel
-    dl->AddCircle(center, radius, bezel, 64, 2.0f);
-
-    ImGui::Dummy(size);
-}
 
 void AxisAssignment::ToJSON(crude_json::value &out) {
     out["axis"]       = std::to_string(axis);
@@ -1839,52 +1500,35 @@ void ControllerGraph::CreateGraphFromWizard()
     // Recreate links
     links.clear();
 
-    Node *n = GetActionNode(NodeTraits<NodeLegacyControls>::TypeName);
-    assert(n);
-    NodeLegacyControls *legacy = dynamic_cast<NodeLegacyControls *>(n);
-    assert(legacy);
+    NodeLegacyControls *legacy = dynamic_cast<NodeLegacyControls *>(GetActionNode(NodeTraits<NodeLegacyControls>::TypeName));
     legacy->enabled = true;
 
     auto linkJoyPin = [this, legacy](std::optional<AxisAssignment> &aa, const char *inputPin) {
         if(aa) {
-            NodeJoystick *jsnode = aa->jsnode;
-            int axis = aa->axis;
-            Pin *output = jsnode->PinFromAxis(axis);
-            assert(output);
+            Pin *output = aa->jsnode->PinFromAxis(aa->axis);
             output->context.deadzone   = aa->deadzone;
             output->context.saturation = aa->saturation;
             output->context.rescale    = aa->rescale;
             output->context.flip       = aa->invert;
 
             Pin *input = legacy->GetInputPinFromName(inputPin);
-            assert(input);
-            links.push_back({ ed::LinkId(linkidgen++), input->id, output->id });
+            LinkPins(input, output);
         }
     };
 
     auto linkCameraPin = [this, legacy](std::optional<HatAssignment> &ha, const char *inputPin) {
         if(ha) {
-            NodeJoystick *jsnode = ha->jsnode;
-            int hat = ha->hat;
-            Pin *output = jsnode->PinFromHat(hat);
-            assert(output);
-
+            Pin *output = ha->jsnode->PinFromHat(ha->hat);
             Pin *input = legacy->GetInputPinFromName(inputPin);
-            assert(input);
-            links.push_back({ ed::LinkId(linkidgen++), input->id, output->id });
+            LinkPins(input, output);
         }
     };
 
     auto linkAltmodePin = [this, legacy](std::optional<ButtonAssignment> &ba, const char *inputPin) {
         if(ba) {
-            NodeJoystick *jsnode = ba->jsnode;
-            int btn = ba->button;
-            Pin *output = jsnode->PinFromButton(btn);
-            assert(output);
-
+            Pin *output = ba->jsnode->PinFromButton(ba->button);
             Pin *input = legacy->GetInputPinFromName(inputPin);
-            assert(input);
-            links.push_back({ ed::LinkId(linkidgen++), input->id, output->id });
+            LinkPins(input, output);
         }
     };
 
@@ -1898,10 +1542,8 @@ void ControllerGraph::CreateGraphFromWizard()
     // Action groups
 
     // Create a decoder for the selection by modifiers
-    Node *sel = nodeFactory.MakeNode<NodeModSelector>();
-    sel->InitDefault(nodeidgen++);
-    AddNode(std::unique_ptr<Node>(sel));
-
+    NodeModSelector *sel = AddDefaultNode<NodeModSelector>();
+    
     // Link it to the modifier buttons
     if(wcfg.mod1.button) {
         NodeJoystick *jsnode = wcfg.mod1.button->jsnode;
@@ -1909,9 +1551,9 @@ void ControllerGraph::CreateGraphFromWizard()
         Pin *output = jsnode->PinFromButton(btn);
         assert(output);
 
-        Pin *input = sel->GetInputPinFromName("A");
+        Pin *input = sel->GetInputPinFromName("iMod1");
         assert(input);
-        links.push_back({ ed::LinkId(linkidgen++), input->id, output->id });
+        LinkPins(input, output);
     }
     if(wcfg.mod2.button) {
         NodeJoystick *jsnode = wcfg.mod2.button->jsnode;
@@ -1919,77 +1561,67 @@ void ControllerGraph::CreateGraphFromWizard()
         Pin *output = jsnode->PinFromButton(btn);
         assert(output);
 
-        Pin *input = sel->GetInputPinFromName("B");
+        Pin *input = sel->GetInputPinFromName("iMod2");
         assert(input);
-        links.push_back({ ed::LinkId(linkidgen++), input->id, output->id });
+        LinkPins(input, output);
     }
 
     // Create filter nodes for each modifier arrangement
     // Any bindings are linked directly from the controller to the action pin
-    Node *mod1filter = nodeFactory.MakeNode<NodeFilter>();
-    mod1filter->InitDefault(nodeidgen++);
-    AddNode(std::unique_ptr<Node>(mod1filter));
-    Node *mod2filter = nodeFactory.MakeNode<NodeFilter>();
-    mod2filter->InitDefault(nodeidgen++);
-    AddNode(std::unique_ptr<Node>(mod2filter));
-    Node *mod12filter = nodeFactory.MakeNode<NodeFilter>();
-    mod12filter->InitDefault(nodeidgen++);
-    AddNode(std::unique_ptr<Node>(mod12filter));
-    Node *nonefilter = nodeFactory.MakeNode<NodeFilter>();
-    nonefilter->InitDefault(nodeidgen++);
-    AddNode(std::unique_ptr<Node>(nonefilter));
+    NodeFilter *mod1filter  = AddDefaultNode<NodeFilter>();
+    NodeFilter *mod2filter  = AddDefaultNode<NodeFilter>();
+    NodeFilter *mod12filter = AddDefaultNode<NodeFilter>();
+    NodeFilter *nonefilter  = AddDefaultNode<NodeFilter>();
 
     // Link decoder to the filters
     Pin *dst = nonefilter->GetInputPinFromName("enable");
-    Pin *src = sel->GetOutputPinFromName("O1");
-    links.push_back({ ed::LinkId(linkidgen++), dst->id, src->id });
+    Pin *src = sel->GetOutputPinFromName("oNone");
+    LinkPins(dst, src);
 
     dst = mod1filter->GetInputPinFromName("enable");
-    src = sel->GetOutputPinFromName("O2");
-    links.push_back({ ed::LinkId(linkidgen++), dst->id, src->id });
+    src = sel->GetOutputPinFromName("oMod1");
+    LinkPins(dst, src);
 
     dst = mod2filter->GetInputPinFromName("enable");
-    src = sel->GetOutputPinFromName("O3");
-    links.push_back({ ed::LinkId(linkidgen++), dst->id, src->id });
+    src = sel->GetOutputPinFromName("oMod2");
+    LinkPins(dst, src);
 
     dst = mod12filter->GetInputPinFromName("enable");
-    src = sel->GetOutputPinFromName("O4");
-    links.push_back({ ed::LinkId(linkidgen++), dst->id, src->id });
+    src = sel->GetOutputPinFromName("oMod12");
+    LinkPins(dst, src);
 
-//    auto GetFilteredPinSrc = [&](WizardConfig::ActionBinding &binding) -> Pin * {
+    // From a modifier and button assignment, return the pin that provides the value
+    // It will either return the joystick output pin or
+    // link the joystick output to a filtering node and return the filtered pin
     auto GetFilteredPinSrc = [&](WizardConfig::Modifier modifier, std::optional<ButtonAssignment> &button) -> Pin * {
         NodeFilter *filter = NULL;
-//        switch(binding.modifier) {
         switch(modifier) {
             case WizardConfig::Modifier::None:
-                filter = dynamic_cast<NodeFilter *>(nonefilter);
+                filter = nonefilter;
                 break;
             case WizardConfig::Modifier::Mod1:
-                filter = dynamic_cast<NodeFilter *>(mod1filter);
+                filter = mod1filter;
                 break;
             case WizardConfig::Modifier::Mod2:
-                filter = dynamic_cast<NodeFilter *>(mod2filter);
+                filter = mod2filter;
                 break;
             case WizardConfig::Modifier::Mod12:
-                filter = dynamic_cast<NodeFilter *>(mod12filter);
+                filter = mod12filter;
                 break;
-            default: // any
-                assert(false);
+            case WizardConfig::Modifier::Any:
+                if(button)
+                    return button->jsnode->PinFromButton(button->button);
+                else
+                    return NULL;
                 break;
         }
         Pin *in = filter->CreateNewInput(Pin::type::Button);
         UpdatePinMapping(filter);
         Pin *out = &filter->outputs.back();
 
-//        if(binding.button) {
         if(button) {
-//            NodeJoystick *jsnode = binding.button->jsnode;
-//            int btn = binding.button->button;
-            NodeJoystick *jsnode = button->jsnode;
-            int btn = button->button;
-            Pin *joyout = jsnode->PinFromButton(btn);
-
-            links.push_back({ ed::LinkId(linkidgen++), in->id, joyout->id });
+            Pin *joyout = button->jsnode->PinFromButton(button->button);
+            LinkPins(in, joyout);
         }
 
         return out;
@@ -1998,43 +1630,26 @@ void ControllerGraph::CreateGraphFromWizard()
     for(auto &action: wcfg.actions) {
         if(action.nodeType.empty() || action.pinName.empty()) continue;
 
-        Pin *src = NULL;
-        if(action.modifier != WizardConfig::Modifier::Any) {
-            src = GetFilteredPinSrc(action.modifier, action.button);
-        } else if(action.button) { // link actions with "Any" modifier directly from controller to action pin
-            NodeJoystick *jsnode = action.button->jsnode;
-            int btn = action.button->button;
-            src = jsnode->PinFromButton(btn);
-        }
+        Pin *src = GetFilteredPinSrc(action.modifier, action.button);
         if(src) {
             Node *node = GetActionNode(action.nodeType);
             node->enabled = true;
             Pin *dst = node->GetInputPinFromName(action.pinName.c_str());
-            links.push_back({ ed::LinkId(linkidgen++), dst->id, src->id });
+            LinkPins(dst, src);
         }
     }
 
     // Key bindings
-    Node *node = nodeFactory.MakeNode<NodeKeyBinds>();
-    node->InitDefault(nodeidgen++);
-    AddNode(std::unique_ptr<Node>(node));
-    NodeKeyBinds *kb = dynamic_cast<NodeKeyBinds *>(node);
+    NodeKeyBinds *kb = AddDefaultNode<NodeKeyBinds>();
 
     for(auto &keybind: wcfg.keybinds) {
         if(keybind.bind.key == 0) continue;
 
-        Pin *src = NULL;
-        if(keybind.modifier != WizardConfig::Modifier::Any) {
-            src = GetFilteredPinSrc(keybind.modifier, keybind.button);
-        } else if(keybind.button) { // link actions with "Any" modifier directly from controller to action pin
-            NodeJoystick *jsnode = keybind.button->jsnode;
-            int btn = keybind.button->button;
-            src = jsnode->PinFromButton(btn);
-        }
+        Pin *src = GetFilteredPinSrc(keybind.modifier, keybind.button);
         if(src) {
             kb->enabled = true;
-            Pin *dst = kb->CreateNewKeyBinding(keybind.bind);//node->GetInputPinFromName(action.pinName.c_str());
-            links.push_back({ ed::LinkId(linkidgen++), dst->id, src->id });
+            Pin *dst = kb->CreateNewKeyBinding(keybind.bind);
+            LinkPins(dst, src);
         }
     }
     UpdatePinMapping(kb);

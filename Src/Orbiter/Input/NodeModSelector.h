@@ -7,12 +7,12 @@ DECLARE_NODE(NodeModSelector)
 class NodeModSelector : public Node
 {
 public:
-    InputPin<Pin::type::Button> A;
-    InputPin<Pin::type::Button> B;
-    OutputPin<Pin::type::Button> O1;
-    OutputPin<Pin::type::Button> O2;
-    OutputPin<Pin::type::Button> O3;
-    OutputPin<Pin::type::Button> O4;
+    InputPin<Pin::type::Button> iMod1;
+    InputPin<Pin::type::Button> iMod2;
+    OutputPin<Pin::type::Button> oNone;
+    OutputPin<Pin::type::Button> oMod1;
+    OutputPin<Pin::type::Button> oMod2;
+    OutputPin<Pin::type::Button> oMod12;
 
     NodeModSelector():Node("Mod Selector") {}
     void RegisterPins() override;

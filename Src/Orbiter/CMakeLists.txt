@@ -116,6 +116,7 @@ set(common_src
     Input/Pin.cpp
     Input/Graph.cpp
     Input/GraphWizard.cpp
+    Input/GraphWizardIndicators.cpp
     Input/Node.cpp
     Input/NodeJoystick.cpp
     Input/NodeLegacyControls.cpp

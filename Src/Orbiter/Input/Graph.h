@@ -223,6 +223,11 @@ public:
         return it->second;
     }
     bool CanLink(const Pin *a, const Pin *b);
+    void LinkPins(const Pin *to, const Pin *from) {
+        assert(to->pkind == Pin::kind::Input);
+        assert(from->pkind == Pin::kind::Output);
+        links.push_back({ ed::LinkId(linkidgen++), to->id, from->id });
+    }
     void TopologicalSort();
     bool Load(const char *path);
     void Save(const char *path);
@@ -236,4 +241,11 @@ public:
     Node *GetNodeFromId(int id);
     void CreateActionNodes();
     void CreateGraphFromWizard();
+    template <typename T>
+    T *AddDefaultNode() {
+        Node *node = nodeFactory.MakeNode<T>();
+        node->InitDefault(nodeidgen++);
+        AddNode(std::unique_ptr<Node>(node));
+        return dynamic_cast<T *>(node);
+    }
 };
