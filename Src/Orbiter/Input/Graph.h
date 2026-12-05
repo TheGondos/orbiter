@@ -149,16 +149,24 @@ public:
     ModifierBinding mod1{ImVec4(0.000f, 0.447f, 0.698f, 1.0f)};
     ModifierBinding mod2{ImVec4(0.902f, 0.624f, 0.000f, 1.0f)};
 
+    enum class Modifier {
+        None,
+        Mod1,
+        Mod2,
+        Mod12,
+        Any
+    };
+
     struct ActionBinding {
         std::string nodeType;
         std::string pinName;
-        int modifier;  // 0 = none, 1 = mod1, 2 = mod2, 3 = mod1 + mod2, 4 = any
+        Modifier modifier;
         std::optional<ButtonAssignment> button;
     };
     std::vector<ActionBinding> actions;
 
     struct KeyBinding {
-        int modifier;  // 0 = none, 1 = mod1, 2 = mod2, 3 = mod1 + mod2, 4 = any
+        Modifier modifier;
         std::optional<ButtonAssignment> button;
         NodeKeyBinds::KeyBind bind;
     };

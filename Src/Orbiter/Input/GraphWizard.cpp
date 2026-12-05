@@ -482,7 +482,7 @@ void WizardConfig::ToJSON(crude_json::value &out) {
 
         tmp["nodeType"] = action.nodeType;
         tmp["pinName"] = action.pinName;
-        tmp["modifier"] = std::to_string(action.modifier);
+        tmp["modifier"] = std::to_string((int)action.modifier);
 
         if (action.button) {
             crude_json::value button;
@@ -505,7 +505,7 @@ void WizardConfig::ToJSON(crude_json::value &out) {
         tmp["ctrl"] = keybind.bind.ctrl;
         tmp["alt"] = keybind.bind.alt;
         tmp["shift"] = keybind.bind.shift;
-        tmp["modifier"] = std::to_string(keybind.modifier);
+        tmp["modifier"] = std::to_string((int)keybind.modifier);
 
         if (keybind.button) {
             crude_json::value button;
@@ -560,7 +560,7 @@ bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> no
 
             action.nodeType = entry["nodeType"].get<std::string>();
             action.pinName = entry["pinName"].get<std::string>();
-            action.modifier = std::stoi(entry["modifier"].get<std::string>());
+            action.modifier = (Modifier)std::stoi(entry["modifier"].get<std::string>());
 
             if (entry.contains("button")) {
                 ButtonAssignment tmp;
@@ -614,7 +614,7 @@ bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> no
             kb.bind.ctrl = entry["ctrl"].get<bool>();
             kb.bind.alt = entry["alt"].get<bool>();
             kb.bind.shift = entry["shift"].get<bool>();
-            kb.modifier = std::stoi(entry["modifier"].get<std::string>());
+            kb.modifier = (Modifier)std::stoi(entry["modifier"].get<std::string>());
 
             if (entry.contains("button")) {
                 ButtonAssignment tmp;
@@ -1165,7 +1165,7 @@ void ControllerGraph::DrawWizardActions()
         return width;
     };
 
-    auto drawModifier = [&](int value, ImVec2 min, ImVec2 max) {
+    auto drawModifier = [&](WizardConfig::Modifier value, ImVec2 min, ImVec2 max) {
         constexpr float paddingX = 5.0f;
 
         float size = ImGui::GetTextLineHeight();
@@ -1180,19 +1180,19 @@ void ControllerGraph::DrawWizardActions()
         float width = 0.0f;
 
         switch (value) {
-        case 0:
+        case WizardConfig::Modifier::None:
             width = noneWidth;
             break;
-        case 1:
+        case WizardConfig::Modifier::Mod1:
             width = mod1Width;
             break;
-        case 2:
+        case WizardConfig::Modifier::Mod2:
             width = mod2Width;
             break;
-        case 3:
+        case WizardConfig::Modifier::Mod12:
             width = mod1Width + mod2Width + plusWidth + gap * 2.0f;
             break;
-        case 4:
+        case WizardConfig::Modifier::Any:
             width = anyWidth;
             break;
         }
@@ -1202,25 +1202,25 @@ void ControllerGraph::DrawWizardActions()
 
         ImDrawList* dl = ImGui::GetWindowDrawList();
 
-        if (value == 0) {
+        if (value == WizardConfig::Modifier::None) {
             drawBox(dl, ImVec2(x, y), size, ImVec4(0, 0, 0, 0), "None");
         }
 
-        if (value == 1 || value == 3) {
+        if (value == WizardConfig::Modifier::Mod1 || value == WizardConfig::Modifier::Mod12) {
             float w = drawBox(dl, ImVec2(x, y), size, wcfg.mod1.color, "Mod1");
             x += w;
         }
 
-        if (value == 3) {
+        if (value == WizardConfig::Modifier::Mod12) {
             dl->AddText(ImVec2(x + gap, y), ImGui::GetColorU32(ImGuiCol_Text), "+");
 
             x += gap + plusWidth + gap;
         }
 
-        if (value == 2 || value == 3) {
+        if (value == WizardConfig::Modifier::Mod2 || value == WizardConfig::Modifier::Mod12) {
             drawBox(dl, ImVec2(x, y), size, wcfg.mod2.color, "Mod2");
         }
-        if (value == 4) {
+        if (value == WizardConfig::Modifier::Any) {
             drawStripedBox(dl, ImVec2(x, y), size, "Any", wcfg.mod1.color, wcfg.mod2.color);
         }
     };
@@ -1261,14 +1261,14 @@ void ControllerGraph::DrawWizardActions()
                 for (int j = 0; j < 5; ++j) {
                     ImGui::PushID(j);
 
-                    if (ImGui::Selectable("##Modifier", binding.modifier == j, 0,
+                    if (ImGui::Selectable("##Modifier", binding.modifier == (WizardConfig::Modifier)j, 0,
                                           ImVec2(0, ImGui::GetTextLineHeightWithSpacing()))) {
-                        binding.modifier = j;
+                        binding.modifier = (WizardConfig::Modifier)j;
                     }
 
-                    drawModifier(j, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+                    drawModifier((WizardConfig::Modifier)j, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 
-                    if (binding.modifier == j)
+                    if (binding.modifier == (WizardConfig::Modifier)j)
                         ImGui::SetItemDefaultFocus();
 
                     ImGui::PopID();
@@ -1426,14 +1426,14 @@ void ControllerGraph::DrawWizardActions()
                 for (int j = 0; j < 5; ++j) {
                     ImGui::PushID(j);
 
-                    if (ImGui::Selectable("##Modifier", keybind.modifier == j, 0,
+                    if (ImGui::Selectable("##Modifier", keybind.modifier == (WizardConfig::Modifier)j, 0,
                                           ImVec2(0, ImGui::GetTextLineHeightWithSpacing()))) {
-                        keybind.modifier = j;
+                        keybind.modifier = (WizardConfig::Modifier)j;
                     }
 
-                    drawModifier(j, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+                    drawModifier((WizardConfig::Modifier)j, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 
-                    if (keybind.modifier == j)
+                    if (keybind.modifier == (WizardConfig::Modifier)j)
                         ImGui::SetItemDefaultFocus();
 
                     ImGui::PopID();
@@ -1957,20 +1957,20 @@ void ControllerGraph::CreateGraphFromWizard()
     links.push_back({ ed::LinkId(linkidgen++), dst->id, src->id });
 
 //    auto GetFilteredPinSrc = [&](WizardConfig::ActionBinding &binding) -> Pin * {
-    auto GetFilteredPinSrc = [&](int modifier, std::optional<ButtonAssignment> &button) -> Pin * {
+    auto GetFilteredPinSrc = [&](WizardConfig::Modifier modifier, std::optional<ButtonAssignment> &button) -> Pin * {
         NodeFilter *filter = NULL;
 //        switch(binding.modifier) {
         switch(modifier) {
-            case 0: // None
+            case WizardConfig::Modifier::None:
                 filter = dynamic_cast<NodeFilter *>(nonefilter);
                 break;
-            case 1: // mod1
+            case WizardConfig::Modifier::Mod1:
                 filter = dynamic_cast<NodeFilter *>(mod1filter);
                 break;
-            case 2: // mod2
+            case WizardConfig::Modifier::Mod2:
                 filter = dynamic_cast<NodeFilter *>(mod2filter);
                 break;
-            case 3: // mod1 + mod2
+            case WizardConfig::Modifier::Mod12:
                 filter = dynamic_cast<NodeFilter *>(mod12filter);
                 break;
             default: // any
@@ -1999,7 +1999,7 @@ void ControllerGraph::CreateGraphFromWizard()
         if(action.nodeType.empty() || action.pinName.empty()) continue;
 
         Pin *src = NULL;
-        if(action.modifier != 4) {
+        if(action.modifier != WizardConfig::Modifier::Any) {
             src = GetFilteredPinSrc(action.modifier, action.button);
         } else if(action.button) { // link actions with "Any" modifier directly from controller to action pin
             NodeJoystick *jsnode = action.button->jsnode;
@@ -2024,7 +2024,7 @@ void ControllerGraph::CreateGraphFromWizard()
         if(keybind.bind.key == 0) continue;
 
         Pin *src = NULL;
-        if(keybind.modifier != 4) {
+        if(keybind.modifier != WizardConfig::Modifier::Any) {
             src = GetFilteredPinSrc(keybind.modifier, keybind.button);
         } else if(keybind.button) { // link actions with "Any" modifier directly from controller to action pin
             NodeJoystick *jsnode = keybind.button->jsnode;
