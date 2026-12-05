@@ -126,6 +126,7 @@ set(common_src
     Input/NodeModSelector.cpp
     Input/NodeTimeAccel.cpp
     Input/NodeRCSMode.cpp
+    Input/NodeHat2Buttons.cpp
     Input/Joystick.cpp
 # Utils
 	Log.cpp

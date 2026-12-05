@@ -10,6 +10,7 @@
 #include "NodeRCSMode.h"
 #include "NodeFilter.h"
 #include "NodeKeyBinds.h"
+#include "NodeHat2Buttons.h"
 #include "Joystick.h"
 #include <set>
 #include <algorithm>
@@ -767,4 +768,5 @@ void ControllerGraph::GlobalInit()
     nodeFactory.Register<NodeTimeAccel>();
     nodeFactory.Register<NodeRCSMode>();
     nodeFactory.Register<NodeKeyBinds>();
+    nodeFactory.Register<NodeHat2Buttons>();
 }
