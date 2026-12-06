@@ -92,7 +92,7 @@ void ControllerGraph::AddNode(std::unique_ptr<Node> node) {
     UpdatePinMapping(node.get());
     if(node->IsAction()) {
         for(auto &i: node->inputs) {
-            wizard.actionsMap[node->GetTypeName()].push_back({i.displayname, i.name});
+            wizard.actionsMap[node->GetTypeName()].push_back({i.displayname, i.name, i.ptype});
         }
     }
     nodes.emplace_back(std::move(node));

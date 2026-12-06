@@ -13,8 +13,9 @@
 
 #include "Pin.h"
 #include "NodeKeyBinds.h"
+#include "NodeJoystick.h"
 
-class NodeJoystick;
+//class NodeJoystick;
 class Node;
 
 class AxisAssignment {
@@ -74,6 +75,10 @@ class InputDetector {
         std::chrono::steady_clock::time_point when;
         bool found = false;
 
+        void Reset() {
+            bestRange = 0;
+            found = false;
+        }
         void Update(NodeJoystick *js, int best, int ax);
         bool Found() { return found; }
     };
@@ -90,12 +95,115 @@ public:
         detectedButton.reset();
         detectedHat.reset();
         detectedAxis.reset();
-        bestCandidate = {};
+        bestCandidate.Reset();
+
+        for(auto &[nodejs, vaxis]: axisRanges) {
+            for(auto &range: vaxis) {
+                range.min = 0;
+                range.max = 0;
+            }
+        }
     }
     void Reset(const std::vector<std::unique_ptr<Node>> &n);
     std::optional<ButtonAssignment> DetectButton();
     std::optional<HatAssignment>    DetectHat();
     std::optional<AxisAssignment>   DetectAxis();
+};
+
+// From cppreference.com
+// helper type for the visitor #4
+template<class... Ts>
+struct overloaded : Ts... { using Ts::operator()...; };
+// explicit deduction guide (not needed as of C++20)
+template<class... Ts>
+overloaded(Ts...) -> overloaded<Ts...>;
+
+class InputAssignment {
+public:
+    struct None {};
+    std::variant<None, AxisAssignment, HatAssignment, ButtonAssignment> assignment;
+    InputAssignment() { Reset(); }
+
+    InputAssignment(const AxisAssignment &a) : assignment(a) {}
+    InputAssignment(const HatAssignment &a) : assignment(a) {}
+    InputAssignment(const ButtonAssignment &a) : assignment(a) {}
+
+    InputAssignment(AxisAssignment &&a) : assignment(std::move(a)) {}
+    InputAssignment(HatAssignment &&a) : assignment(std::move(a)) {}
+    InputAssignment(ButtonAssignment &&a) : assignment(std::move(a)) {}
+
+    void Reset() {
+        assignment = None{};
+    }
+
+    template<typename T>
+    T &As() {
+        return std::get<T>(assignment);
+    }
+
+    bool IsAssigned() { return !std::holds_alternative<None>(assignment); }
+    bool IsButton() { return std::holds_alternative<ButtonAssignment>(assignment); }
+    bool IsAxis() { return std::holds_alternative<AxisAssignment>(assignment); }
+    bool IsHat() { return std::holds_alternative<HatAssignment>(assignment); }
+
+    const char *GetControllerName() {
+        return std::visit(overloaded{
+            [](None &) { return "-"; },
+            [](AxisAssignment &arg)   { return arg.jsnode->name.c_str(); },
+            [](ButtonAssignment &arg) { return arg.jsnode->name.c_str(); },
+            [](HatAssignment &arg)    { return arg.jsnode->name.c_str(); },
+        }, assignment);
+    }
+
+    void ToJSON(crude_json::value &out) {
+        if(std::holds_alternative<ButtonAssignment>(assignment)) {
+            out["assignmenttype"] = "button";
+            ButtonAssignment &ba = std::get<ButtonAssignment>(assignment);
+            ba.ToJSON(out);
+        }
+        if(std::holds_alternative<HatAssignment>(assignment)) {
+            out["assignmenttype"] = "hat";
+            HatAssignment &ha = std::get<HatAssignment>(assignment);
+            ha.ToJSON(out);
+        }
+        if(std::holds_alternative<AxisAssignment>(assignment)) {
+            out["assignmenttype"] = "axis";
+            AxisAssignment &aa = std::get<AxisAssignment>(assignment);
+            aa.ToJSON(out);
+        }
+        if (std::holds_alternative<None>(assignment)) {
+            out["assignmenttype"] = "none";
+        }
+    }
+    bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId) {
+        std::string type = in["assignmenttype"].get<std::string>();
+        if (type == "axis") {
+            AxisAssignment tmp;
+            if (!tmp.FromJSON(in, nodeFromId))
+                return false;
+
+            assignment = std::move(tmp);
+        } else if (type == "hat") {
+            HatAssignment tmp;
+            if (!tmp.FromJSON(in, nodeFromId))
+                return false;
+
+            assignment = std::move(tmp);
+        } else if (type == "button") {
+            ButtonAssignment tmp;
+            if (!tmp.FromJSON(in, nodeFromId))
+                return false;
+
+            assignment = std::move(tmp);
+        } else if (type == "none") {
+            assignment = None{};
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+
 };
 
 class WizardConfig {
@@ -105,11 +213,11 @@ public:
     std::optional<AxisAssignment> yaw;
     std::optional<AxisAssignment> thrusters;
     std::optional<HatAssignment> camera;
-    std::optional<ButtonAssignment> modkey;
+    InputAssignment modkey;
 
     struct ModifierBinding {
         ImVec4 color;
-        std::optional<ButtonAssignment> button;
+        InputAssignment input;
     };
 
     ModifierBinding mod1{ImVec4(0.000f, 0.447f, 0.698f, 1.0f)};
@@ -127,13 +235,13 @@ public:
         std::string nodeType;
         std::string pinName;
         Modifier modifier;
-        std::optional<ButtonAssignment> button;
+        InputAssignment input;
     };
     std::vector<ActionBinding> actions;
 
     struct KeyBinding {
         Modifier modifier;
-        std::optional<ButtonAssignment> button;
+        InputAssignment input;
         NodeKeyBinds::KeyBind bind;
     };
 
@@ -154,6 +262,7 @@ public:
     struct ActionName {
         std::string displayname;
         std::string internalname;
+        Pin::type type;
     };
     std::map<std::string, std::vector<ActionName>> actionsMap;
 
@@ -161,5 +270,7 @@ public:
     bool DrawWizard(ControllerGraph *graph); // returns true on apply
     void DrawWizardActions(ControllerGraph *graph);
     void CreateGraphFromWizard(ControllerGraph *graph);
-    bool AssignButton(const char *str_id, std::optional<ButtonAssignment> &assignment);
+    bool AssignButton(const char *str_id, InputAssignment &assignment);
+    bool AssignHat(const char *str_id, InputAssignment &assignment);
+    bool AssignAxis(const char *str_id, InputAssignment &assignment);
 };
