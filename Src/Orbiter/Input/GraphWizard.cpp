@@ -22,10 +22,10 @@ extern TimeData td;
 void AxisAssignment::ToJSON(crude_json::value &out) {
     out["axis"]       = std::to_string(axis);
     out["joystick"]   = std::to_string(jsnode->id);
-    out["deadzone"]   = deadzone;
-    out["saturation"] = saturation;
-    out["invert"]     = invert;
-    out["rescale"]    = rescale;
+    out["deadzone"]   = context.deadzone;
+    out["saturation"] = context.saturation;
+    out["flip"]       = context.flip;
+    out["rescale"]    = context.rescale;
 }
 
 bool AxisAssignment::FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId) {
@@ -33,10 +33,10 @@ bool AxisAssignment::FromJSON(crude_json::value &in, std::function<Node *(int)> 
     jsnode     = dynamic_cast<NodeJoystick *>(node);
     if(jsnode) {
         axis       = std::stoi(in["axis"].get<std::string>());
-        deadzone   = in["deadzone"].get<crude_json::number>();
-        saturation = in["saturation"].get<crude_json::number>();
-        invert     = in["invert"].get<bool>();
-        rescale    = in["rescale"].get<bool>();
+        context.deadzone   = in["deadzone"].get<crude_json::number>();
+        context.saturation = in["saturation"].get<crude_json::number>();
+        context.flip       = in["flip"].get<bool>();
+        context.rescale    = in["rescale"].get<bool>();
         return true;
     } else {
         return false;
@@ -290,134 +290,6 @@ bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> no
 
     return true;
 }
-
-// TODO: merge with the one in NodeJoystick
-static float TransformAxisValue(AxisAssignment *ctx, float f)
-{
-    float deadzone = ctx->deadzone;
-    if(fabs(f) < deadzone) {
-        f = 0.0f;
-    } else if(f < 0.0) {
-        f = std::max(-1.0f, (f + deadzone) / (ctx->saturation - deadzone));
-    } else {
-        f = std::min(1.0f, (f - deadzone) / (ctx->saturation - deadzone));
-    }
-
-    if(ctx->rescale) {
-        f = (f + 1.0f) / 2.0f;
-        if(f < 0.001f) f = 0.0f;
-    }
-    if(ctx->invert) f = -f;
-
-    return f;
-}
-
-
-static void TransferFunctionEditor(ImVec2 size, const char *label, AxisAssignment *ctx, float currentValue)
-{
-//    const ImVec4 deadzone_col(0.2f, 0.8f, 1.f, 1.f);
-    const ImU32 deadzone_col = IM_COL32(51, 204, 255, 255);
-    const ImU32 deadzone_fill = IM_COL32(51, 204, 255, 35);
-
-    const ImU32 saturation_col = IM_COL32(255, 153, 51, 255);
-    const ImU32 saturation_fill = IM_COL32(255, 153, 51, 35);
-
-    // Make drag lines invisibles to limit clutter
-    const ImVec4 invisible_col(0.f, 0.f, 0.f, 0.f);
-
-    ctx->deadzone = std::clamp(ctx->deadzone, 0.0f, 0.99f);
-    ctx->saturation = std::clamp(ctx->saturation, ctx->deadzone + 0.01f, 1.f);
-
-    ImPlot::SetNextAxesLimits(-1.1, 1.1, -1.1, 1.1, ImGuiCond_Always);
-
-    if(ImPlot::BeginPlot(label, size, ImPlotFlags_NoLegend)) {
-        ImPlot::SetupAxes("Input", "Output", ImPlotAxisFlags_Lock | ImPlotAxisFlags_NoTickLabels, ImPlotAxisFlags_Lock | ImPlotAxisFlags_NoTickLabels);
-
-        // Plot "transfer" function
-        constexpr int N = 101;
-        float xs[N], ys[N];
-        for(int i = 0; i < N; ++i) {
-            float x = -1.f + 2.f * i / (N - 1);
-            xs[i] = x;
-            ys[i] = TransformAxisValue(ctx, x);
-        }
-        ImPlot::PlotLine("Response", xs, ys, N);
-
-        ImDrawList* draw = ImPlot::GetPlotDrawList();
-
-        ImPlot::PushPlotClipRect();
-
-        // Draw deadzone
-        ImVec2 dz_min = ImPlot::PlotToPixels(-ctx->deadzone, -1.1);
-        ImVec2 dz_max = ImPlot::PlotToPixels(ctx->deadzone, 1.1);
-
-        draw->AddRectFilled(ImVec2(dz_min.x+1, dz_max.y), ImVec2(dz_max.x+1, dz_min.y), deadzone_fill);
-
-        // Negative saturation zone
-        ImVec2 sat_left_min = ImPlot::PlotToPixels(-1.1, -1.0);
-        ImVec2 sat_left_max = ImPlot::PlotToPixels(-ctx->saturation, 1.0);
-
-        draw->AddRectFilled(ImVec2(sat_left_min.x, sat_left_max.y), ImVec2(sat_left_max.x, sat_left_min.y), saturation_fill);
-
-        // Positive saturation zone
-        ImVec2 sat_right_min = ImPlot::PlotToPixels(ctx->saturation, -1.0);
-        ImVec2 sat_right_max = ImPlot::PlotToPixels(1.1, 1.0);
-
-        draw->AddRectFilled(ImVec2(sat_right_min.x, sat_right_max.y), ImVec2(sat_right_max.x, sat_right_min.y), saturation_fill);
-
-        ImPlot::PopPlotClipRect();
-
-        // Draggable deadzone boundaries
-        double dz_pos = ctx->deadzone;
-        double dz_neg = -ctx->deadzone;
-
-        if(ImPlot::DragLineX(0, &dz_pos, invisible_col, 8.f, ImPlotDragToolFlags_None)) {
-            ctx->deadzone = std::clamp((float)std::abs(dz_pos), 0.f, ctx->saturation - 0.01f);
-        }
-
-        if(ImPlot::DragLineX(1, &dz_neg, invisible_col, 8.f, ImPlotDragToolFlags_None)) {
-            ctx->deadzone = std::clamp((float)std::abs(dz_neg), 0.f, ctx->saturation - 0.01f);
-        }
-
-        // Draggable saturation boundaries
-        double sat_pos = ctx->saturation;
-        double sat_neg = -ctx->saturation;
-
-        if(ImPlot::DragLineX(2, &sat_pos, invisible_col, 8.f, ImPlotDragToolFlags_None)) {
-            ctx->saturation = std::clamp((float)std::abs(sat_pos), ctx->deadzone + 0.01f, 1.f);
-        }
-
-        if(ImPlot::DragLineX(3, &sat_neg, invisible_col, 8.f, ImPlotDragToolFlags_None)) {
-            ctx->saturation = std::clamp((float)std::abs(sat_neg), ctx->deadzone + 0.01f, 1.f);
-        }
-
-        // Current value
-        double cx = currentValue;
-        double cy = TransformAxisValue(ctx, currentValue);
-
-        ImPlot::SetNextMarkerStyle(ImPlotMarker_Circle, 3.f, ImVec4(1.f, 1.f, 1.f, 1.f));
-        ImPlot::PlotScatter("Current", &cx, &cy, 1);
-
-        // Legend
-        ImPlot::PushPlotClipRect();
-
-        const ImVec2 legend_pos = ImPlot::PlotToPixels(-0.92, 0.88);
-
-        const auto LegendItem = [&](const char* text, ImU32 color, float y) {
-            draw->AddCircleFilled(ImVec2(legend_pos.x, y), 4.f, color);
-            draw->AddText(ImVec2(legend_pos.x + 10.f, y - ImGui::GetTextLineHeight() * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), text);
-        };
-
-        LegendItem("Deadzone", deadzone_col, legend_pos.y);
-        LegendItem("Saturation", saturation_col, legend_pos.y + ImGui::GetTextLineHeightWithSpacing());
-
-        ImPlot::PopPlotClipRect();
-
-        ImPlot::EndPlot();
-    }
-}
-
-
 
 #define DETECT_TIME_MS 250
 #define DETECT_RANGE 10000
@@ -1190,13 +1062,13 @@ bool ControllerGraph::DrawWizard()
             }
             ImGui::SameLine();
             if(ImGui::Button("Invert axis")) {
-                aa->invert = !aa->invert;
+                aa->context.flip = !aa->context.flip;
             }
             if(axis == CONFIGURE_ENGINE) {
                 ImGui::SameLine();
-                if(ImGui::Checkbox("Rescale axis", &aa->rescale)) {
-                    if(aa->rescale) {
-                        aa->deadzone = 0.0f;
+                if(ImGui::Checkbox("Rescale axis", &aa->context.rescale)) {
+                    if(aa->context.rescale) {
+                        aa->context.deadzone = 0.0f;
                     }
                 }
             }
@@ -1211,7 +1083,7 @@ bool ControllerGraph::DrawWizard()
             auto *jstate = joy->GetState();
             auto normalize = [](int v) { return  v < 0 ? v / 32768.0f : v / 32767.0f; };
             float rawVal = normalize(jstate->axis[aa->axis]);
-            float calibratedVal = TransformAxisValue(&*aa, rawVal);
+            float calibratedVal = NodeJoystick::TransformAxisValue(&aa->context, rawVal);
 
             switch(axis) {
                 case CONFIGURE_PITCH:
@@ -1228,7 +1100,7 @@ bool ControllerGraph::DrawWizard()
                     break;
             }
             ImGui::SameLine();
-            TransferFunctionEditor(ctrlSize, "Calibration", &*aa, rawVal);
+            NodeJoystick::TransferFunctionEditor(ctrlSize, "Calibration", &aa->context, rawVal, false);
         } else {
             ImGui::Dummy(size);
             const ImGuiStyle& style = ImGui::GetStyle();
@@ -1244,7 +1116,7 @@ bool ControllerGraph::DrawWizard()
             if(candidate) {
                 constexpr float defaultDeadzone = 0.1f;
                 constexpr float defaultSaturation = 1.0f;
-                aa = { candidate->jsnode, candidate->axis, false, false, defaultDeadzone, defaultSaturation };
+                aa = { candidate->jsnode, candidate->axis, Pin::Context{ defaultDeadzone, defaultSaturation, false, false } };
             }
         }
     };
@@ -1506,10 +1378,7 @@ void ControllerGraph::CreateGraphFromWizard()
     auto linkJoyPin = [this, legacy](std::optional<AxisAssignment> &aa, const char *inputPin) {
         if(aa) {
             Pin *output = aa->jsnode->PinFromAxis(aa->axis);
-            output->context.deadzone   = aa->deadzone;
-            output->context.saturation = aa->saturation;
-            output->context.rescale    = aa->rescale;
-            output->context.flip       = aa->invert;
+            output->context = aa->context;
 
             Pin *input = legacy->GetInputPinFromName(inputPin);
             LinkPins(input, output);

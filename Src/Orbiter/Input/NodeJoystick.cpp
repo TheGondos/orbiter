@@ -6,7 +6,7 @@
 #include <algorithm>
 
 
-static float TransformAxisValue(Pin::Context *ctx, float f)
+float NodeJoystick::TransformAxisValue(Pin::Context *ctx, float f)
 {
     float deadzone = ctx->deadzone;
     if(fabs(f) < deadzone) {
@@ -26,7 +26,7 @@ static float TransformAxisValue(Pin::Context *ctx, float f)
     return f;
 }
 
-static void TransferFunctionEditor(const char *label, Pin::Context *ctx, float currentValue)
+void NodeJoystick::TransferFunctionEditor(ImVec2 size, const char *label, Pin::Context *ctx, float currentValue, bool verbose)
 {
 //    const ImVec4 deadzone_col(0.2f, 0.8f, 1.f, 1.f);
     const ImU32 deadzone_col = IM_COL32(51, 204, 255, 255);
@@ -43,7 +43,7 @@ static void TransferFunctionEditor(const char *label, Pin::Context *ctx, float c
 
     ImPlot::SetNextAxesLimits(-1.1, 1.1, -1.1, 1.1, ImGuiCond_Always);
 
-    if (ImPlot::BeginPlot(label, ImVec2(320, 320), ImPlotFlags_NoLegend)) {
+    if (ImPlot::BeginPlot(label, size, ImPlotFlags_NoLegend)) {
         ImPlot::SetupAxes("Input", "Output", ImPlotAxisFlags_Lock | ImPlotAxisFlags_NoTickLabels, ImPlotAxisFlags_Lock | ImPlotAxisFlags_NoTickLabels);
 
         // Plot "transfer" function
@@ -128,21 +128,23 @@ static void TransferFunctionEditor(const char *label, Pin::Context *ctx, float c
 
         ImPlot::EndPlot();
     }
-    ImGui::BeginGroup();
-    ImGui::SetNextItemWidth(100.f);
-    if(ImGui::DragFloat("Deadzone", &ctx->deadzone, 0.0f, 0.0f, 0.9f, "%0.02f")) {
-        ctx->deadzone = std::clamp(ctx->deadzone, 0.f, ctx->saturation - 0.01f);
+    if(verbose) {
+        ImGui::BeginGroup();
+        ImGui::SetNextItemWidth(100.f);
+        if(ImGui::DragFloat("Deadzone", &ctx->deadzone, 0.0f, 0.0f, 0.9f, "%0.02f")) {
+            ctx->deadzone = std::clamp(ctx->deadzone, 0.f, ctx->saturation - 0.01f);
+        }
+        ImGui::SetNextItemWidth(100.f);
+        if(ImGui::DragFloat("Saturation", &ctx->saturation, 0.0f, 0.0f, 0.9f, "%0.02f")) {
+            ctx->saturation = std::clamp(ctx->saturation, ctx->deadzone + 0.01f, 1.f);
+        }
+        ImGui::EndGroup();
+        ImGui::SameLine();
+        ImGui::BeginGroup();
+        ImGui::Checkbox("Flip axis", &ctx->flip);
+        ImGui::Checkbox("Rescale", &ctx->rescale);
+        ImGui::EndGroup();
     }
-    ImGui::SetNextItemWidth(100.f);
-    if(ImGui::DragFloat("Saturation", &ctx->saturation, 0.0f, 0.0f, 0.9f, "%0.02f")) {
-        ctx->saturation = std::clamp(ctx->saturation, ctx->deadzone + 0.01f, 1.f);
-    }
-    ImGui::EndGroup();
-    ImGui::SameLine();
-    ImGui::BeginGroup();
-    ImGui::Checkbox("Flip axis", &ctx->flip);
-    ImGui::Checkbox("Rescale", &ctx->rescale);
-    ImGui::EndGroup();
 }
 
 NodeJoystick::NodeJoystick() : Node("Default controller")
@@ -156,7 +158,7 @@ NodeJoystick::NodeJoystick() : Node("Default controller")
             ImGui::CloseCurrentPopup();
         }
         if(pin->ptype == Pin::type::Axis) {
-            TransferFunctionEditor("Axis transfer function", &pin->context, pin->fValRaw);
+            TransferFunctionEditor(ImVec2(320,320), "Axis transfer function", &pin->context, pin->fValRaw, true);
         }
     };
 }

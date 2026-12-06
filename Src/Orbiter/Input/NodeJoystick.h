@@ -27,7 +27,8 @@ public:
     Pin *PinFromAxis(int axis);
     Pin *PinFromHat(int hat);
     Pin *PinFromButton(int btn);
-
+    static void TransferFunctionEditor(ImVec2 size, const char *label, Pin::Context *ctx, float currentValue, bool verbose);
+    static float TransformAxisValue(Pin::Context *ctx, float f);
     DECLARE_NODE_TRAITS(NodeJoystick)
 
 };

@@ -55,10 +55,7 @@ class AxisAssignment {
 public:
     NodeJoystick *jsnode;
     int axis = 0;
-    bool invert = false;
-    bool rescale = false;
-    float deadzone = 0.0f;
-    float saturation = 1.0f;
+    Pin::Context context;
 
     void ToJSON(crude_json::value &out);
     bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId);
