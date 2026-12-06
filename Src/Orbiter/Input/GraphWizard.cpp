@@ -384,7 +384,7 @@ std::optional<HatAssignment> InputDetector::DetectHat()
             int idx = 0;
             for(auto val: jstate->hats) {
                 if(val != Pin::hat::CENTERED) {
-                    detectedHat = {jsnode, idx};
+                    detectedHat = {jsnode, idx, false};
                     return detectedHat;
                 }
                 idx++;
@@ -392,10 +392,13 @@ std::optional<HatAssignment> InputDetector::DetectHat()
         }
     }
 
-    return std::nullopt;}
+    return std::nullopt;
+}
 
-std::optional<InputDetector::Candidate> InputDetector::DetectAxis()
+std::optional<AxisAssignment> InputDetector::DetectAxis()
 {
+    if(detectedAxis) return detectedAxis;
+
     for(auto &[jsnode, ranges]: axisRanges) {
         if(jsnode->IsAttached()) {
             Joystick *joy = jsnode->GetJoystick();
@@ -411,7 +414,8 @@ std::optional<InputDetector::Candidate> InputDetector::DetectAxis()
     }
 
     if(bestCandidate.Found()) {
-        return bestCandidate;
+        detectedAxis = {bestCandidate.jsnode, bestCandidate.axis, Pin::Context{ 0.1f, 1.0f, false, false }};
+        return detectedAxis;
     }
     return std::nullopt;
 }
@@ -1097,12 +1101,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             ImGui::GetWindowDrawList()->AddText(pos + (size - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), axisDetectText);
 
             ImGui::PopFont();
-            auto candidate = detector.DetectAxis();
-            if(candidate) {
-                constexpr float defaultDeadzone = 0.1f;
-                constexpr float defaultSaturation = 1.0f;
-                aa = { candidate->jsnode, candidate->axis, Pin::Context{ defaultDeadzone, defaultSaturation, false, false } };
-            }
+            aa = detector.DetectAxis();
         }
     };
 
@@ -1170,10 +1169,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
 
                 ImGui::GetWindowDrawList()->AddText(pos + (ctrlSize - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), btnDetectText);
 
-                auto candidate = detector.DetectButton();
-                if(candidate) {
-                    ba = { candidate->jsnode, candidate->button };
-                }
+                ba = detector.DetectButton();
             }
         } else {
             ImGui::Dummy(size);
@@ -1186,10 +1182,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             ImGui::GetWindowDrawList()->AddText(pos + (size - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), axisDetectText);
 
             ImGui::PopFont();
-            auto candidate = detector.DetectHat();
-            if(candidate) {
-                ha = { candidate->jsnode, candidate->hat, false };
-            }
+            ha = detector.DetectHat();
         }
     };
 

@@ -75,18 +75,20 @@ class InputDetector {
     std::unordered_map<NodeJoystick*, std::vector<AxisRange>> axisRanges;
     std::optional<ButtonAssignment> detectedButton;
     std::optional<HatAssignment> detectedHat;
+    std::optional<AxisAssignment> detectedAxis;
 
     Candidate bestCandidate;
 public:
     void Reset() {
         detectedButton.reset();
         detectedHat.reset();
+        detectedAxis.reset();
         bestCandidate = {};
     }
     void Reset(const std::vector<std::unique_ptr<Node>> &n);
     std::optional<ButtonAssignment> DetectButton();
     std::optional<HatAssignment>    DetectHat();
-    std::optional<Candidate>   DetectAxis();
+    std::optional<AxisAssignment>   DetectAxis();
 };
 
 class WizardConfig {
