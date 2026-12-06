@@ -57,7 +57,7 @@ public:
 // The Nodes own the Pins
 class ControllerGraph final {
 public:
-    WizardConfig wcfg;
+    GraphWizard wizard;
     ed::EditorContext* m_Context = NULL;
     std::vector<Link> links;
     std::vector<std::unique_ptr<Node>> nodes;
@@ -71,8 +71,8 @@ public:
     ~ControllerGraph();
     void Update(bool dryrun);
     void DrawEditor();
-    bool DrawWizard(); // returns true on apply
-    void DrawWizardActions();
+//    bool DrawWizard(); // returns true on apply
+//    void DrawWizardActions();
     void AddNode(std::unique_ptr<Node> node);
     void DeleteNode(Node *node);
     bool NodeHasRoom(ImVec2 pos, ImVec2 size);
@@ -89,6 +89,7 @@ public:
         links.push_back({ ed::LinkId(linkidgen++), to->id, from->id });
     }
     void TopologicalSort();
+    void Reset();
     bool Load(const char *path);
     void Save(const char *path);
     void AttachJoystick(Joystick *joystick);
@@ -100,7 +101,6 @@ public:
     Node *GetActionNode(const std::string &type);
     Node *GetNodeFromId(int id);
     void CreateActionNodes();
-    void CreateGraphFromWizard();
     template <typename T>
     T *AddDefaultNode() {
         Node *node = nodeFactory.MakeNode<T>();

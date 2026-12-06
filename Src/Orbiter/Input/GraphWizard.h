@@ -96,15 +96,6 @@ public:
 
 class WizardConfig {
 public:
-    AxisDetector axisDetector;
-    ButtonDetector btnDetector;
-    HatDetector hatDetector;
-    void ResetDetectors(const std::vector<std::unique_ptr<Node>> &nodes) {
-        axisDetector.Reset(nodes);
-        btnDetector.Reset(nodes);
-        hatDetector.Reset(nodes);
-    }
-
     std::optional<AxisAssignment> pitch;
     std::optional<AxisAssignment> bank;
     std::optional<AxisAssignment> yaw;
@@ -146,11 +137,28 @@ public:
 
     void ToJSON(crude_json::value &out);
     bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId);
+};
 
-    // Not serialized
+class ControllerGraph;
+
+class GraphWizard {
+public:
+    AxisDetector axisDetector;
+    ButtonDetector btnDetector;
+    HatDetector hatDetector;
+    void ResetDetectors(const std::vector<std::unique_ptr<Node>> &nodes) {
+        axisDetector.Reset(nodes);
+        btnDetector.Reset(nodes);
+        hatDetector.Reset(nodes);
+    }
     struct ActionName {
         std::string displayname;
         std::string internalname;
     };
     std::map<std::string, std::vector<ActionName>> actionsMap;
+
+    WizardConfig wcfg;
+    bool DrawWizard(ControllerGraph *graph); // returns true on apply
+    void DrawWizardActions(ControllerGraph *graph);
+    void CreateGraphFromWizard(ControllerGraph *graph);
 };

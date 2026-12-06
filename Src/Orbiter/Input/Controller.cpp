@@ -19,7 +19,7 @@ static void OpenWizardClbk(void *context)
 void ControllerWizard::OnDraw()
 {
     ControllerGraph *graph = InputController::GetGraph();
-    if(graph->DrawWizard()) {
+    if(graph->wizard.DrawWizard(graph)) {
         active = false;
     }
 }

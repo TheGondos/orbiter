@@ -92,7 +92,7 @@ void ControllerGraph::AddNode(std::unique_ptr<Node> node) {
     UpdatePinMapping(node.get());
     if(node->IsAction()) {
         for(auto &i: node->inputs) {
-            wcfg.actionsMap[node->GetTypeName()].push_back({i.displayname, i.name});
+            wizard.actionsMap[node->GetTypeName()].push_back({i.displayname, i.name});
         }
     }
     nodes.emplace_back(std::move(node));
@@ -585,7 +585,7 @@ void ControllerGraph::AttachJoystick(Joystick *js)
         if (jsnode && !jsnode->IsAttached() && jsnode->CanAttach(js)) {
             jsnode->Attach(js);
             oapiAddNotification(OAPINOTIF_INFO, "Joystick reconnected", js->name.c_str());
-            wcfg.ResetDetectors(nodes);
+            wizard.ResetDetectors(nodes);
             return;
         }
     }
@@ -594,7 +594,7 @@ void ControllerGraph::AttachJoystick(Joystick *js)
     auto node = std::make_unique<NodeJoystick>();
     node->InitFromJoystick(js, nodeidgen++);
     AddNode(std::move(node));
-    wcfg.ResetDetectors(nodes);
+    wizard.ResetDetectors(nodes);
 }
 
 void ControllerGraph::DetachJoystick(Joystick *js)
@@ -605,7 +605,7 @@ void ControllerGraph::DetachJoystick(Joystick *js)
         if (jsnode && jsnode->GetJoystick() == js) {
             jsnode->Detach();
             oapiAddNotification(OAPINOTIF_INFO, "Joystick disconnected", js->name.c_str());
-            wcfg.ResetDetectors(nodes);
+            wizard.ResetDetectors(nodes);
             return;
         }
     }
@@ -672,11 +672,41 @@ void ControllerGraph::Save(const char *path)
     out["linkidgen"] = std::to_string(linkidgen);
     out["nodeidgen"] = std::to_string(nodeidgen);
 
-    crude_json::value wizard;
-    wcfg.ToJSON(wizard);
-    out["wizard"] = wizard;
+    crude_json::value wz;
+    wizard.wcfg.ToJSON(wz);
+    out["wizard"] = wz;
 
     out.save(path, 4);
+}
+
+void ControllerGraph::Reset()
+{
+    // Start with a fresh node editor
+    ed::DestroyEditor(m_Context);
+    ed::Config config;
+    config.SettingsFile = NULL;
+    m_Context = ed::CreateEditor(&config);
+    ed::SetCurrentEditor(m_Context);
+
+    // Remove Nodes that are neither NodeJoysticks or unique nodes
+    nodes.erase(
+        std::remove_if(nodes.begin(), nodes.end(),
+            [this](const std::unique_ptr<Node>& node) {
+                if(dynamic_cast<NodeJoystick*>(node.get()))
+                    return false;
+
+                auto it = nodeFactory.types.find(node->GetTypeName());
+                return it == nodeFactory.types.end() || !it->second.isAction;
+            }),
+        nodes.end()
+    );
+
+    // Reset position of remaining nodes
+    for(auto &node: nodes) {
+        node->placed = false;
+    }
+
+    links.clear();
 }
 
 bool ControllerGraph::Load(const char *path)
@@ -736,7 +766,7 @@ bool ControllerGraph::Load(const char *path)
         }
 
         if(json.contains("wizard")) {
-            wcfg.FromJSON(json["wizard"], [this](int id) { return GetNodeFromId(id); });
+            wizard.wcfg.FromJSON(json["wizard"], [this](int id) { return GetNodeFromId(id); });
         }
 
         CreateActionNodes();
