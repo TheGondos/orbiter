@@ -208,11 +208,11 @@ public:
 
 class WizardConfig {
 public:
-    std::optional<AxisAssignment> pitch;
-    std::optional<AxisAssignment> bank;
-    std::optional<AxisAssignment> yaw;
-    std::optional<AxisAssignment> thrusters;
-    std::optional<HatAssignment> camera;
+    InputAssignment pitch;
+    InputAssignment bank;
+    InputAssignment yaw;
+    InputAssignment thrusters;
+    InputAssignment camera;
     InputAssignment modkey;
 
     struct ModifierBinding {

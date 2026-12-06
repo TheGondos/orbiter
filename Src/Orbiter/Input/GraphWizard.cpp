@@ -100,29 +100,29 @@ bool ButtonAssignment::FromJSON(crude_json::value &in, std::function<Node *(int)
 
 
 void WizardConfig::ToJSON(crude_json::value &out) {
-    if(pitch) {
+    if(pitch.IsAssigned()) {
         crude_json::value tmp;
-        pitch->ToJSON(tmp);
+        pitch.ToJSON(tmp);
         out["pitch"] = tmp;
     }
-    if(bank) {
+    if(bank.IsAssigned()) {
         crude_json::value tmp;
-        bank->ToJSON(tmp);
+        bank.ToJSON(tmp);
         out["bank"] = tmp;
     }
-    if(yaw) {
+    if(yaw.IsAssigned()) {
         crude_json::value tmp;
-        yaw->ToJSON(tmp);
+        yaw.ToJSON(tmp);
         out["yaw"] = tmp;
     }
-    if(thrusters) {
+    if(thrusters.IsAssigned()) {
         crude_json::value tmp;
-        thrusters->ToJSON(tmp);
+        thrusters.ToJSON(tmp);
         out["thrusters"] = tmp;
     }
-    if(camera) {
+    if(camera.IsAssigned()) {
         crude_json::value tmp;
-        camera->ToJSON(tmp);
+        camera.ToJSON(tmp);
         out["camera"] = tmp;
     }
     if(modkey.IsAssigned()) {
@@ -1259,7 +1259,7 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
 bool GraphWizard::DrawWizard(ControllerGraph *graph)
 {
     const std::vector<std::unique_ptr<Node>> &nodes = graph->nodes;
-    auto configureAxis = [this, &nodes](ImVec2 size, const char *title, const char *axisDetectText, std::optional<AxisAssignment> &aa, int axis) {
+    auto configureAxis = [this, &nodes](ImVec2 size, const char *title, const char *axisDetectText, InputAssignment &ia, int axis) {
         const ImGuiStyle& style = ImGui::GetStyle();
         float ctrlWidth = (size.x - style.ItemSpacing.x) / 2.0f;
         ImVec2 ctrlSize(ctrlWidth, ctrlWidth);
@@ -1267,36 +1267,37 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
         ImGui::PushFont(NULL, style.FontSizeBase * 2.0f);
         ImGui::SeparatorText(title);
         ImGui::PopFont();
-        if(aa) {
+        if(ia.IsAssigned()) {
+            AxisAssignment &aa = ia.As<AxisAssignment>();
             if(ImGui::Button("Reset axis configuration")) {
                 detector.Reset(nodes);
-                aa.reset();
+                ia.Reset();
                 return;
             }
             ImGui::SameLine();
             if(ImGui::Button("Invert axis")) {
-                aa->context.flip = !aa->context.flip;
+                aa.context.flip = !aa.context.flip;
             }
             if(axis == CONFIGURE_ENGINE) {
                 ImGui::SameLine();
-                if(ImGui::Checkbox("Rescale axis", &aa->context.rescale)) {
-                    if(aa->context.rescale) {
-                        aa->context.deadzone = 0.0f;
+                if(ImGui::Checkbox("Rescale axis", &aa.context.rescale)) {
+                    if(aa.context.rescale) {
+                        aa.context.deadzone = 0.0f;
                     }
                 }
             }
 
-            NodeJoystick *jsnode = aa->jsnode;
+            NodeJoystick *jsnode = aa.jsnode;
             if(!jsnode->IsAttached()) {
                 detector.Reset(nodes);
-                aa.reset();
+                ia.Reset();
                 return;
             }
             Joystick *joy = jsnode->GetJoystick();
             auto *jstate = joy->GetState();
             auto normalize = [](int v) { return  v < 0 ? v / 32768.0f : v / 32767.0f; };
-            float rawVal = normalize(jstate->axis[aa->axis]);
-            float calibratedVal = NodeJoystick::TransformAxisValue(&aa->context, rawVal);
+            float rawVal = normalize(jstate->axis[aa.axis]);
+            float calibratedVal = NodeJoystick::TransformAxisValue(&aa.context, rawVal);
 
             switch(axis) {
                 case CONFIGURE_PITCH:
@@ -1313,7 +1314,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
                     break;
             }
             ImGui::SameLine();
-            NodeJoystick::TransferFunctionEditor(ctrlSize, "Calibration", &aa->context, rawVal, false);
+            NodeJoystick::TransferFunctionEditor(ctrlSize, "Calibration", &aa.context, rawVal, false);
         } else {
             ImGui::Dummy(size);
             const ImGuiStyle& style = ImGui::GetStyle();
@@ -1325,11 +1326,12 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             ImGui::GetWindowDrawList()->AddText(pos + (size - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), axisDetectText);
 
             ImGui::PopFont();
-            aa = detector.DetectAxis();
+            auto detected = detector.DetectAxis();
+            if(detected) ia = *detected;
         }
     };
 
-    auto configureCamera = [this, &nodes](ImVec2 size, const char *title, const char *axisDetectText, std::optional<HatAssignment> &ha, InputAssignment &iaAltBtn) {
+    auto configureCamera = [this, &nodes](ImVec2 size, const char *title, const char *axisDetectText, InputAssignment &iaHat, InputAssignment &iaAltBtn) {
         const ImGuiStyle& style = ImGui::GetStyle();
         float ctrlWidth = (size.x - style.ItemSpacing.x) / 2.0f;
         ImVec2 ctrlSize(ctrlWidth, ctrlWidth);
@@ -1337,11 +1339,12 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
         ImGui::PushFont(NULL, style.FontSizeBase * 2.0f);
         ImGui::SeparatorText(title);
         ImGui::PopFont();
-        if(ha) {
+        if(iaHat.IsAssigned()) {
+            HatAssignment &ha = iaHat.As<HatAssignment>();
             ImGui::BeginGroup();
             if(ImGui::Button("Reset camera configuration")) {
                 detector.Reset(nodes);
-                ha.reset();
+                iaHat.Reset();
                 ImGui::EndGroup();
                 return;
             }
@@ -1349,17 +1352,17 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
 //            if(ImGui::Button("Invert axis")) {
 //                ha->flip = !ha->flip;
 //            }
-            NodeJoystick *jsnode = ha->jsnode;
+            NodeJoystick *jsnode = ha.jsnode;
             if(!jsnode->IsAttached()) {
                 detector.Reset(nodes);
-                ha.reset();
+                iaHat.Reset();
                 iaAltBtn.Reset();
                 ImGui::EndGroup();
                 return;
             }
             Joystick *joy = jsnode->GetJoystick();
             auto *jstate = joy->GetState();
-            Pin::hat hat = jstate->hats[ha->hat];
+            Pin::hat hat = jstate->hats[ha.hat];
 
             static float yaw = 0.0f;
             static float pitch = 0.0f;
@@ -1410,7 +1413,8 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             ImGui::GetWindowDrawList()->AddText(pos + (size - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), axisDetectText);
 
             ImGui::PopFont();
-            ha = detector.DetectHat();
+            auto detected = detector.DetectHat();
+            if(detected) iaHat = *detected;
         }
     };
 
@@ -1614,19 +1618,21 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
         return NULL;
     };
 
-    auto linkJoyPin = [this, legacy, graph](std::optional<AxisAssignment> &aa, const char *inputPin) {
-        if(aa) {
-            Pin *output = aa->jsnode->PinFromAxis(aa->axis);
-            output->context = aa->context;
+    auto linkJoyPin = [this, legacy, graph](InputAssignment &ia, const char *inputPin) {
+        if(ia.IsAssigned()) {
+            AxisAssignment &aa = ia.As<AxisAssignment>();
+            Pin *output = aa.jsnode->PinFromAxis(aa.axis);
+            output->context = aa.context;
 
             Pin *input = legacy->GetInputPinFromName(inputPin);
             graph->LinkPins(input, output);
         }
     };
 
-    auto linkCameraPin = [this, legacy, graph](std::optional<HatAssignment> &ha, const char *inputPin) {
-        if(ha) {
-            Pin *output = ha->jsnode->PinFromHat(ha->hat);
+    auto linkCameraPin = [this, legacy, graph](InputAssignment &ia, const char *inputPin) {
+        if(ia.IsAssigned()) {
+            HatAssignment &ha = ia.As<HatAssignment>();
+            Pin *output = ha.jsnode->PinFromHat(ha.hat);
             Pin *input = legacy->GetInputPinFromName(inputPin);
             graph->LinkPins(input, output);
         }
