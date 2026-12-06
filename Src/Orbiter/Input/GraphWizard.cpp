@@ -1449,6 +1449,9 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
     static int selectedTab = 0;
     const int previousTab = selectedTab;
     static bool selectFromButton = false;
+    const float buttonHeight = ImGui::GetFrameHeight();
+    const float bottomMargin = ImGui::GetStyle().WindowPadding.y;
+    const float reservedHeight = buttonHeight + bottomMargin + ImGui::GetStyle().ItemSpacing.y;
 
     if(ImGui::BeginTabBar("WizardTabs")) {
         for(int i = 0; i < IM_ARRAYSIZE(tabs); ++i) {
@@ -1463,7 +1466,11 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
                         ResetDetectors(nodes);
                     }
                 }
+
+                // Use a child to keep room for navigation buttons at the bottom
+                ImGui::BeginChild("WizardTabContent", ImVec2(0, -reservedHeight), false);
                 tabs[i].configure(ImVec2(600,300));
+                ImGui::EndChild();
                 ImGui::EndTabItem();
             }
         }
@@ -1472,8 +1479,6 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
     }
 
     // Prev/Next buttons centerd at the bottom of the window
-    const float buttonHeight = ImGui::GetFrameHeight();
-    const float bottomMargin = ImGui::GetStyle().WindowPadding.y;
     float bottomY = ImGui::GetWindowHeight() - bottomMargin - buttonHeight;
 
     ImGui::SetCursorPosY(bottomY);
