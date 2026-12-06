@@ -44,54 +44,49 @@ struct ButtonAssignment {
     bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId);
 };
 
-struct AxisRange {
-    int min;
-    int max;
-    AxisRange(int val) {
-        min = val;
-        max = val;
-    }
-    int Update(int val) {
-        if(val>max) max = val;
-        if(val<min) min = val;
-        return max - min;
-    }
-};
+class InputDetector {
 
-struct Candidate {
-    NodeJoystick *jsnode = NULL;
-    int bestRange = 0;
-    int axis;
-    std::chrono::steady_clock::time_point when;
-    bool found = false;
+    struct AxisRange {
+        int min;
+        int max;
+        AxisRange(int val) {
+            min = val;
+            max = val;
+        }
+        int Update(int val) {
+            if(val>max) max = val;
+            if(val<min) min = val;
+            return max - min;
+        }
+    };
 
-    void Update(NodeJoystick *js, int best, int ax);
-    bool Found() { return found; }
-};
+    struct Candidate {
+        NodeJoystick *jsnode = NULL;
+        int bestRange = 0;
+        int axis;
+        std::chrono::steady_clock::time_point when;
+        bool found = false;
 
-class AxisDetector {
-    Candidate bestCandidate;
+        void Update(NodeJoystick *js, int best, int ax);
+        bool Found() { return found; }
+    };
+
+    std::vector<Node *> nodes;
     std::unordered_map<NodeJoystick*, std::vector<AxisRange>> axisRanges;
-public:
-    void Reset(const std::vector<std::unique_ptr<Node>> &nodes);
-    std::optional<Candidate> Update();
-};
+    std::optional<ButtonAssignment> detectedButton;
+    std::optional<HatAssignment> detectedHat;
 
-class ButtonDetector {
-    std::vector<Node *> nodes;
-    std::optional<ButtonAssignment> detected;
+    Candidate bestCandidate;
 public:
-    void Reset() { detected.reset(); }
+    void Reset() {
+        detectedButton.reset();
+        detectedHat.reset();
+        bestCandidate = {};
+    }
     void Reset(const std::vector<std::unique_ptr<Node>> &n);
-    std::optional<ButtonAssignment> Update();
-};
-
-class HatDetector {
-    std::vector<Node *> nodes;
-    std::optional<HatAssignment> detected;
-public:
-    void Reset(const std::vector<std::unique_ptr<Node>> &n);
-    std::optional<HatAssignment> Update();
+    std::optional<ButtonAssignment> DetectButton();
+    std::optional<HatAssignment>    DetectHat();
+    std::optional<Candidate>   DetectAxis();
 };
 
 class WizardConfig {
@@ -143,13 +138,9 @@ class ControllerGraph;
 
 class GraphWizard {
 public:
-    AxisDetector axisDetector;
-    ButtonDetector btnDetector;
-    HatDetector hatDetector;
+    InputDetector detector;
     void ResetDetectors(const std::vector<std::unique_ptr<Node>> &nodes) {
-        axisDetector.Reset(nodes);
-        btnDetector.Reset(nodes);
-        hatDetector.Reset(nodes);
+        detector.Reset(nodes);
     }
     struct ActionName {
         std::string displayname;

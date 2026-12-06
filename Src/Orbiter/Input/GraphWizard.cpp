@@ -301,7 +301,8 @@ bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> no
 #define CONFIGURE_YAW 2
 #define CONFIGURE_ENGINE 3
 
-void Candidate::Update(NodeJoystick *js, int best, int ax) {
+//void Candidate::Update(NodeJoystick *js, int best, int ax) {
+void InputDetector::Candidate::Update(NodeJoystick *js, int best, int ax) {
     if(found) return; // we already made our bed
     if(best < bestRange) return;
     if(best < DETECT_RANGE) return;
@@ -323,12 +324,16 @@ void Candidate::Update(NodeJoystick *js, int best, int ax) {
     }
 }
 
-void AxisDetector::Reset(const std::vector<std::unique_ptr<Node>> &nodes) {
+
+void InputDetector::Reset(const std::vector<std::unique_ptr<Node>> &n) {
     axisRanges.clear();
     bestCandidate = {};
-    for(auto &node: nodes) {
+    detectedButton.reset();
+    detectedHat.reset();
+    for(auto &node: n) {
         NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node.get());
         if(jsnode && jsnode->IsAttached()) {
+            nodes.push_back(jsnode);
             jsnode->enabled = true;
             Joystick *joy = jsnode->GetJoystick();
             assert(joy);
@@ -340,7 +345,57 @@ void AxisDetector::Reset(const std::vector<std::unique_ptr<Node>> &nodes) {
     }
 }
 
-std::optional<Candidate> AxisDetector::Update() {
+std::optional<ButtonAssignment> InputDetector::DetectButton()
+{
+    if(detectedButton) return detectedButton;
+
+    for(Node *node: nodes) {
+        NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node);
+        if(jsnode && jsnode->IsAttached()) {
+            jsnode->enabled = true;
+            Joystick *joy = jsnode->GetJoystick();
+            assert(joy);
+            auto jstate = joy->GetState();
+            int idx = 0;
+            for(auto val: jstate->btns) {
+                if(val) {
+                    detectedButton = {jsnode, idx};
+                    return detectedButton;
+                }
+                idx++;
+            }
+        }
+    }
+
+    return std::nullopt;
+}
+
+std::optional<HatAssignment> InputDetector::DetectHat()
+{
+    if(detectedHat) return detectedHat;
+
+    for(Node *node: nodes) {
+        NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node);
+        if(jsnode && jsnode->IsAttached()) {
+            jsnode->enabled = true;
+            Joystick *joy = jsnode->GetJoystick();
+            assert(joy);
+            auto jstate = joy->GetState();
+            int idx = 0;
+            for(auto val: jstate->hats) {
+                if(val != Pin::hat::CENTERED) {
+                    detectedHat = {jsnode, idx};
+                    return detectedHat;
+                }
+                idx++;
+            }
+        }
+    }
+
+    return std::nullopt;}
+
+std::optional<InputDetector::Candidate> InputDetector::DetectAxis()
+{
     for(auto &[jsnode, ranges]: axisRanges) {
         if(jsnode->IsAttached()) {
             Joystick *joy = jsnode->GetJoystick();
@@ -361,77 +416,7 @@ std::optional<Candidate> AxisDetector::Update() {
     return std::nullopt;
 }
 
-void ButtonDetector::Reset(const std::vector<std::unique_ptr<Node>> &n) {
-    detected.reset();
-    nodes.clear();
-    for(auto &node: n) {
-        NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node.get());
-        if(jsnode && jsnode->IsAttached()) {
-            nodes.push_back(jsnode);
-        }
-    }
-}
-
-std::optional<ButtonAssignment> ButtonDetector::Update() {
-    if(detected) return detected;
-
-    for(Node *node: nodes) {
-        NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node);
-        if(jsnode && jsnode->IsAttached()) {
-            jsnode->enabled = true;
-            Joystick *joy = jsnode->GetJoystick();
-            assert(joy);
-            auto jstate = joy->GetState();
-            int idx = 0;
-            for(auto val: jstate->btns) {
-                if(val) {
-                    detected = {jsnode, idx};
-                    return detected;
-                }
-                idx++;
-            }
-        }
-    }
-
-    return std::nullopt;
-}
-
-void HatDetector::Reset(const std::vector<std::unique_ptr<Node>> &n) {
-    detected.reset();
-    nodes.clear();
-    for(auto &node: n) {
-        NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node.get());
-        if(jsnode && jsnode->IsAttached()) {
-            nodes.push_back(jsnode);
-        }
-    }
-}
-
-std::optional<HatAssignment> HatDetector::Update() {
-    if(detected) return detected;
-
-    for(Node *node: nodes) {
-        NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node);
-        if(jsnode && jsnode->IsAttached()) {
-            jsnode->enabled = true;
-            Joystick *joy = jsnode->GetJoystick();
-            assert(joy);
-            auto jstate = joy->GetState();
-            int idx = 0;
-            for(auto val: jstate->hats) {
-                if(val != Pin::hat::CENTERED) {
-                    detected = {jsnode, idx};
-                    return detected;
-                }
-                idx++;
-            }
-        }
-    }
-
-    return std::nullopt;
-}
-
-bool AssignButton(const char *str_id, std::optional<ButtonAssignment> &assignment, ButtonDetector &detector)
+bool AssignButton(const char *str_id, std::optional<ButtonAssignment> &assignment, InputDetector &detector)
 {
     static ImGuiID activeId;
 
@@ -445,7 +430,7 @@ bool AssignButton(const char *str_id, std::optional<ButtonAssignment> &assignmen
 
         if(ImGui::IsKeyPressed(ImGuiKey_Escape))
             activeId = 0;
-        else if(auto detected = detector.Update()) {
+        else if(auto detected = detector.DetectButton()) {
             assignment = *detected;
             activeId = 0;
             changed = true;
@@ -657,7 +642,7 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
             // Physical button assignment
             ImGui::TableSetColumnIndex(1);
 
-            AssignButton("##assign", mod->button, btnDetector);
+            AssignButton("##assign", mod->button, detector);
 
             // Controller name
             ImGui::TableSetColumnIndex(2);
@@ -880,7 +865,7 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
 
             ImGui::TableSetColumnIndex(3);
 
-            AssignButton("##Button", binding.button, btnDetector);
+            AssignButton("##Button", binding.button, detector);
 
             ImGui::TableSetColumnIndex(4);
 
@@ -1004,7 +989,7 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
             // -------------------------------------------------
             ImGui::TableSetColumnIndex(2);
 
-            AssignButton("##Button", keybind.button, btnDetector);
+            AssignButton("##Button", keybind.button, detector);
 
             ImGui::TableSetColumnIndex(3);
 
@@ -1056,7 +1041,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
         ImGui::PopFont();
         if(aa) {
             if(ImGui::Button("Reset axis configuration")) {
-                axisDetector.Reset(nodes);
+                detector.Reset(nodes);
                 aa.reset();
                 return;
             }
@@ -1075,7 +1060,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
 
             NodeJoystick *jsnode = aa->jsnode;
             if(!jsnode->IsAttached()) {
-                axisDetector.Reset(nodes);
+                detector.Reset(nodes);
                 aa.reset();
                 return;
             }
@@ -1112,7 +1097,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             ImGui::GetWindowDrawList()->AddText(pos + (size - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), axisDetectText);
 
             ImGui::PopFont();
-            auto candidate = axisDetector.Update();
+            auto candidate = detector.DetectAxis();
             if(candidate) {
                 constexpr float defaultDeadzone = 0.1f;
                 constexpr float defaultSaturation = 1.0f;
@@ -1132,7 +1117,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
         if(ha) {
             ImGui::BeginGroup();
             if(ImGui::Button("Reset camera configuration")) {
-                hatDetector.Reset(nodes);
+                detector.Reset(nodes);
                 ha.reset();
                 ImGui::EndGroup();
                 return;
@@ -1143,8 +1128,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
 //            }
             NodeJoystick *jsnode = ha->jsnode;
             if(!jsnode->IsAttached()) {
-                hatDetector.Reset(nodes);
-                btnDetector.Reset(nodes);
+                detector.Reset(nodes);
                 ha.reset();
                 ba.reset();
                 ImGui::EndGroup();
@@ -1165,7 +1149,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             ImGui::SameLine();
             if(ba) {
                 if(ImGui::Button("Reset alternative button assignment")) {
-                    btnDetector.Reset(nodes);
+                    detector.Reset(nodes);
                     ba.reset();
                     return;
                 }
@@ -1186,7 +1170,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
 
                 ImGui::GetWindowDrawList()->AddText(pos + (ctrlSize - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), btnDetectText);
 
-                auto candidate = btnDetector.Update();
+                auto candidate = detector.DetectButton();
                 if(candidate) {
                     ba = { candidate->jsnode, candidate->button };
                 }
@@ -1202,7 +1186,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             ImGui::GetWindowDrawList()->AddText(pos + (size - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), axisDetectText);
 
             ImGui::PopFont();
-            auto candidate = hatDetector.Update();
+            auto candidate = detector.DetectHat();
             if(candidate) {
                 ha = { candidate->jsnode, candidate->hat, false };
             }
