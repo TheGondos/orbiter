@@ -1,5 +1,5 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
-
+#include "GraphWizard.h"
 #include "Graph.h"
 #include "GraphWizardIndicators.h"
 #include "OrbiterAPI.h"
@@ -10,6 +10,8 @@
 #include "NodeModSelector.h"
 #include "NodeFilter.h"
 #include "IconsFontAwesome6.h"
+#include "Keymap.h"
+#include "Orbiter.h"
 
 #include <chrono>
 #include <imgui.h>
@@ -18,6 +20,7 @@
 #include <optional>
 
 extern TimeData td;
+extern Orbiter *g_pOrbiter;
 
 void AxisAssignment::ToJSON(crude_json::value &out) {
     out["axis"]       = std::to_string(axis);
@@ -586,9 +589,6 @@ static float drawStripedBox(
 
     return width;
 }
-#include "Keymap.h"
-#include "Orbiter.h"
-extern Orbiter *g_pOrbiter;
 
 void ControllerGraph::DrawWizardActions()
 {
@@ -657,7 +657,7 @@ void ControllerGraph::DrawWizardActions()
             // Physical button assignment
             ImGui::TableSetColumnIndex(1);
 
-            AssignButton("##assign", mod->button, btnDetector);
+            AssignButton("##assign", mod->button, wcfg.btnDetector);
 
             // Controller name
             ImGui::TableSetColumnIndex(2);
@@ -881,7 +881,7 @@ void ControllerGraph::DrawWizardActions()
 
             ImGui::TableSetColumnIndex(3);
 
-            AssignButton("##Button", binding.button, btnDetector);
+            AssignButton("##Button", binding.button, wcfg.btnDetector);
 
             ImGui::TableSetColumnIndex(4);
 
@@ -1005,7 +1005,7 @@ void ControllerGraph::DrawWizardActions()
             // -------------------------------------------------
             ImGui::TableSetColumnIndex(2);
 
-            AssignButton("##Button", keybind.button, btnDetector);
+            AssignButton("##Button", keybind.button, wcfg.btnDetector);
 
             ImGui::TableSetColumnIndex(3);
 
@@ -1056,7 +1056,7 @@ bool ControllerGraph::DrawWizard()
         ImGui::PopFont();
         if(aa) {
             if(ImGui::Button("Reset axis configuration")) {
-                axisDetector.Reset(nodes);
+                wcfg.axisDetector.Reset(nodes);
                 aa.reset();
                 return;
             }
@@ -1075,7 +1075,7 @@ bool ControllerGraph::DrawWizard()
 
             NodeJoystick *jsnode = aa->jsnode;
             if(!jsnode->IsAttached()) {
-                axisDetector.Reset(nodes);
+                wcfg.axisDetector.Reset(nodes);
                 aa.reset();
                 return;
             }
@@ -1112,7 +1112,7 @@ bool ControllerGraph::DrawWizard()
             ImGui::GetWindowDrawList()->AddText(pos + (size - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), axisDetectText);
 
             ImGui::PopFont();
-            auto candidate = axisDetector.Update();
+            auto candidate = wcfg.axisDetector.Update();
             if(candidate) {
                 constexpr float defaultDeadzone = 0.1f;
                 constexpr float defaultSaturation = 1.0f;
@@ -1132,7 +1132,7 @@ bool ControllerGraph::DrawWizard()
         if(ha) {
             ImGui::BeginGroup();
             if(ImGui::Button("Reset camera configuration")) {
-                hatDetector.Reset(nodes);
+                wcfg.hatDetector.Reset(nodes);
                 ha.reset();
                 ImGui::EndGroup();
                 return;
@@ -1143,8 +1143,8 @@ bool ControllerGraph::DrawWizard()
 //            }
             NodeJoystick *jsnode = ha->jsnode;
             if(!jsnode->IsAttached()) {
-                hatDetector.Reset(nodes);
-                btnDetector.Reset(nodes);
+                wcfg.hatDetector.Reset(nodes);
+                wcfg.btnDetector.Reset(nodes);
                 ha.reset();
                 ba.reset();
                 ImGui::EndGroup();
@@ -1165,7 +1165,7 @@ bool ControllerGraph::DrawWizard()
             ImGui::SameLine();
             if(ba) {
                 if(ImGui::Button("Reset alternative button assignment")) {
-                    btnDetector.Reset(nodes);
+                    wcfg.btnDetector.Reset(nodes);
                     ba.reset();
                     return;
                 }
@@ -1186,7 +1186,7 @@ bool ControllerGraph::DrawWizard()
 
                 ImGui::GetWindowDrawList()->AddText(pos + (ctrlSize - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), btnDetectText);
 
-                auto candidate = btnDetector.Update();
+                auto candidate = wcfg.btnDetector.Update();
                 if(candidate) {
                     ba = { candidate->jsnode, candidate->button };
                 }
@@ -1202,7 +1202,7 @@ bool ControllerGraph::DrawWizard()
             ImGui::GetWindowDrawList()->AddText(pos + (size - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), axisDetectText);
 
             ImGui::PopFont();
-            auto candidate = hatDetector.Update();
+            auto candidate = wcfg.hatDetector.Update();
             if(candidate) {
                 ha = { candidate->jsnode, candidate->hat, false };
             }
@@ -1258,9 +1258,9 @@ bool ControllerGraph::DrawWizard()
     }
 
     if(selectedTab != previousTab) {
-        axisDetector.Reset(nodes);
-        hatDetector.Reset(nodes);
-        btnDetector.Reset(nodes);
+        wcfg.axisDetector.Reset(nodes);
+        wcfg.hatDetector.Reset(nodes);
+        wcfg.btnDetector.Reset(nodes);
     }
 
     // Prev/Next buttons centerd at the bottom of the window
@@ -1292,9 +1292,9 @@ bool ControllerGraph::DrawWizard()
     if(ImGui::Button(prev, btnSize)) {
         selectFromButton = true;
         selectedTab--;
-        axisDetector.Reset(nodes);
-        hatDetector.Reset(nodes);
-        btnDetector.Reset(nodes);
+        wcfg.axisDetector.Reset(nodes);
+        wcfg.hatDetector.Reset(nodes);
+        wcfg.btnDetector.Reset(nodes);
     }
     ImGui::EndDisabled();
 
@@ -1304,9 +1304,9 @@ bool ControllerGraph::DrawWizard()
         if(ImGui::Button(next, btnSize)) {
             selectFromButton = true;
             selectedTab++;
-            axisDetector.Reset(nodes);
-            hatDetector.Reset(nodes);
-            btnDetector.Reset(nodes);
+            wcfg.axisDetector.Reset(nodes);
+            wcfg.hatDetector.Reset(nodes);
+            wcfg.btnDetector.Reset(nodes);
         }
     } else {
         if(ImGui::Button(apply, btnSize)) {
