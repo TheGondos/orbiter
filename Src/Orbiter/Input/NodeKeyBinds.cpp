@@ -49,7 +49,9 @@ void NodeKeyBinds::ToJSON(crude_json::value &out)
 
         dynInputs.push_back(entry);
     }
-    out["dynin"] = dynInputs;
+    if(inputs.size() > 0) {
+        out["dynin"] = dynInputs;
+    }
 }
 
 void NodeKeyBinds::Draw(std::function<bool(const Pin *)> filter)

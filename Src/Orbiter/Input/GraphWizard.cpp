@@ -63,7 +63,17 @@ bool HatAssignment::FromJSON(crude_json::value &in, std::function<Node *(int)> n
 }
 
 void ButtonAssignment::ToJSON(crude_json::value &out) {
-    out["button"] = std::to_string(button);
+    bool hatbutton = std::holds_alternative<HatButton>(button);
+    out["type"] = hatbutton ? "hatbutton": "button";
+
+    if(hatbutton) {
+        HatButton &hb = std::get<HatButton>(button);
+        out["hat"] = std::to_string(hb.hat);
+        out["hatbutton"] = std::to_string((int)hb.button);
+
+    } else {
+        out["button"] = std::to_string(std::get<int>(button));
+    }
     out["joystick"] = std::to_string(jsnode->id);
 }
 
@@ -71,7 +81,15 @@ bool ButtonAssignment::FromJSON(crude_json::value &in, std::function<Node *(int)
     Node *node = nodeFromId(std::stoi(in["joystick"].get<std::string>()));
     jsnode     = dynamic_cast<NodeJoystick *>(node);
     if(jsnode) {
-        button = std::stoi(in["button"].get<std::string>());
+        std::string type = in["type"].get<std::string>();
+        if(type == "hatbutton") {
+            HatButton tmp;
+            tmp.hat = std::stoi(in["hat"].get<std::string>());
+            tmp.button = (Pin::hat)std::stoi(in["hatbutton"].get<std::string>());
+            button = tmp;
+        } else {
+            button = std::stoi(in["button"].get<std::string>());
+        }
         return true;
     } else {
         return false;
@@ -301,8 +319,7 @@ bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> no
 #define CONFIGURE_YAW 2
 #define CONFIGURE_ENGINE 3
 
-//void Candidate::Update(NodeJoystick *js, int best, int ax) {
-void InputDetector::Candidate::Update(NodeJoystick *js, int best, int ax) {
+void InputDetector::AxisCandidate::Update(NodeJoystick *js, int best, int ax) {
     if(found) return; // we already made our bed
     if(best < bestRange) return;
     if(best < DETECT_RANGE) return;
@@ -330,6 +347,8 @@ void InputDetector::Reset(const std::vector<std::unique_ptr<Node>> &n) {
     bestCandidate = {};
     detectedButton.reset();
     detectedHat.reset();
+    detectedAxis.reset();
+    nodes.clear();
     for(auto &node: n) {
         NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node.get());
         if(jsnode && jsnode->IsAttached()) {
@@ -357,12 +376,31 @@ std::optional<ButtonAssignment> InputDetector::DetectButton()
             assert(joy);
             auto jstate = joy->GetState();
             int idx = 0;
+            // Check normal buttons first
             for(auto val: jstate->btns) {
                 if(val) {
                     detectedButton = {jsnode, idx};
                     return detectedButton;
                 }
                 idx++;
+            }
+
+            // Check hat buttons next. We don't allow diagonals
+            static constexpr Pin::hat directions[] = {
+                Pin::hat::UP,
+                Pin::hat::DOWN,
+                Pin::hat::LEFT,
+                Pin::hat::RIGHT
+            };
+
+            idx = 0;
+            for(auto val: jstate->hats) {
+                for(Pin::hat direction: directions) {
+                    if(jstate->hats[idx] == direction) {
+                        detectedButton = ButtonAssignment{ jsnode, ButtonAssignment::HatButton{idx, direction}};
+                        return detectedButton;
+                    }
+                }
             }
         }
     }
@@ -420,7 +458,7 @@ std::optional<AxisAssignment> InputDetector::DetectAxis()
     return std::nullopt;
 }
 
-bool AssignButton(const char *str_id, std::optional<ButtonAssignment> &assignment, InputDetector &detector)
+bool GraphWizard::AssignButton(const char *str_id, std::optional<ButtonAssignment> &assignment)
 {
     static ImGuiID activeId;
 
@@ -440,8 +478,25 @@ bool AssignButton(const char *str_id, std::optional<ButtonAssignment> &assignmen
             changed = true;
         }
     } else if(assignment) {
-        Pin *pin = assignment->jsnode->PinFromButton(assignment->button);
-        ImGui::TextUnformatted(pin->displayname.c_str());
+        if(std::holds_alternative<ButtonAssignment::HatButton>(assignment->button)) {
+            ButtonAssignment::HatButton &hb = std::get<ButtonAssignment::HatButton>(assignment->button);
+            Pin *pin = assignment->jsnode->PinFromHat(hb.hat);
+            const char *hatdirections[] = {
+                "",
+                ICON_FA_ARROW_UP,
+                ICON_FA_ARROW_RIGHT,
+                "",
+                ICON_FA_ARROW_DOWN,
+                "",
+                "",
+                "",
+                ICON_FA_ARROW_LEFT
+            };
+            ImGui::Text("%s %s", pin->displayname.c_str(), hatdirections[(int)hb.button]);
+        } else {
+            Pin *pin = assignment->jsnode->PinFromButton(std::get<int>(assignment->button));
+            ImGui::TextUnformatted(pin->displayname.c_str());
+        }
 
         float buttonWidth = ImGui::GetFrameHeight();
         float rightEdge = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
@@ -646,7 +701,7 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
             // Physical button assignment
             ImGui::TableSetColumnIndex(1);
 
-            AssignButton("##assign", mod->button, detector);
+            AssignButton("##assign", mod->button);
 
             // Controller name
             ImGui::TableSetColumnIndex(2);
@@ -869,7 +924,7 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
 
             ImGui::TableSetColumnIndex(3);
 
-            AssignButton("##Button", binding.button, detector);
+            AssignButton("##Button", binding.button);
 
             ImGui::TableSetColumnIndex(4);
 
@@ -993,7 +1048,7 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
             // -------------------------------------------------
             ImGui::TableSetColumnIndex(2);
 
-            AssignButton("##Button", keybind.button, detector);
+            AssignButton("##Button", keybind.button);
 
             ImGui::TableSetColumnIndex(3);
 
@@ -1314,12 +1369,64 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
     return applied;
 }
 
+#include "NodeHat2Buttons.h"
+
+struct PairHash {
+    template<typename T1, typename T2>
+    size_t operator()(const std::pair<T1, T2>& p) const {
+        size_t h1 = std::hash<T1>{}(p.first);
+        size_t h2 = std::hash<T2>{}(p.second);
+        return h1 ^ (h2 << 1);
+    }
+};
+
 void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
 {
     graph->Reset();
 
     NodeLegacyControls *legacy = dynamic_cast<NodeLegacyControls *>(graph->GetActionNode(NodeTraits<NodeLegacyControls>::TypeName));
     legacy->enabled = true;
+
+    std::unordered_map<std::pair<NodeJoystick *, int /*hat*/>, NodeHat2Buttons *, PairHash> hat2btns;
+    // From a button assignment, return the Pin that provides the button signal
+    // If it's a normal button, directly return the NodeJoystick pin
+    // If it's a hat direction, create the Hat2Buttons node and link it to the NodeJoystick if required
+    // and return the correct output pin from the convertion node
+    auto GetButtonAssignmentPin = [&hat2btns, graph](std::optional<ButtonAssignment> &ba) -> Pin * {
+        if(!ba) return NULL;
+
+        if(std::holds_alternative<ButtonAssignment::HatButton>(ba->button)) {
+            ButtonAssignment::HatButton &hb = std::get<ButtonAssignment::HatButton>(ba->button);
+
+            NodeHat2Buttons *convertor;
+            auto it = hat2btns.find({ba->jsnode, hb.hat});
+            if(it == hat2btns.end()) {
+                // Create the node if not existing and put it in the map
+                convertor = graph->AddDefaultNode<NodeHat2Buttons>();
+
+                Pin *hatpin = ba->jsnode->PinFromHat(hb.hat);
+                assert(convertor->inputs.size() == 1);
+                graph->LinkPins(&convertor->inputs[0], hatpin);
+                hat2btns[{ba->jsnode, hb.hat}] = convertor;
+            } else {
+                convertor = it->second;
+            }
+
+            Pin *pin;
+            switch(hb.button) {
+                case Pin::hat::UP:    pin = convertor->GetPinUp(); break;
+                case Pin::hat::DOWN:  pin = convertor->GetPinDown(); break;
+                case Pin::hat::LEFT:  pin = convertor->GetPinLeft(); break;
+                case Pin::hat::RIGHT: pin = convertor->GetPinRight(); break;
+            }
+
+            graph->UpdatePinMapping(convertor);
+
+            return pin;
+        } else {
+            return ba->jsnode->PinFromButton(std::get<int>(ba->button));
+        }
+    };
 
     auto linkJoyPin = [this, legacy, graph](std::optional<AxisAssignment> &aa, const char *inputPin) {
         if(aa) {
@@ -1339,9 +1446,9 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
         }
     };
 
-    auto linkAltmodePin = [this, legacy, graph](std::optional<ButtonAssignment> &ba, const char *inputPin) {
+    auto linkAltmodePin = [this, legacy, graph, &GetButtonAssignmentPin](std::optional<ButtonAssignment> &ba, const char *inputPin) {
         if(ba) {
-            Pin *output = ba->jsnode->PinFromButton(ba->button);
+            Pin *output = GetButtonAssignmentPin(ba);
             Pin *input = legacy->GetInputPinFromName(inputPin);
             graph->LinkPins(input, output);
         }
@@ -1361,9 +1468,7 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
     
     // Link it to the modifier buttons
     if(wcfg.mod1.button) {
-        NodeJoystick *jsnode = wcfg.mod1.button->jsnode;
-        int btn = wcfg.mod1.button->button;
-        Pin *output = jsnode->PinFromButton(btn);
+        Pin *output = GetButtonAssignmentPin(wcfg.mod1.button);
         assert(output);
 
         Pin *input = sel->GetInputPinFromName("iMod1");
@@ -1371,9 +1476,7 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
         graph->LinkPins(input, output);
     }
     if(wcfg.mod2.button) {
-        NodeJoystick *jsnode = wcfg.mod2.button->jsnode;
-        int btn = wcfg.mod2.button->button;
-        Pin *output = jsnode->PinFromButton(btn);
+        Pin *output = GetButtonAssignmentPin(wcfg.mod2.button);
         assert(output);
 
         Pin *input = sel->GetInputPinFromName("iMod2");
@@ -1425,7 +1528,7 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
                 break;
             case WizardConfig::Modifier::Any:
                 if(button)
-                    return button->jsnode->PinFromButton(button->button);
+                    return GetButtonAssignmentPin(button);
                 else
                     return NULL;
                 break;
@@ -1435,7 +1538,7 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
         Pin *out = &filter->outputs.back();
 
         if(button) {
-            Pin *joyout = button->jsnode->PinFromButton(button->button);
+            Pin *joyout = GetButtonAssignmentPin(button);
             graph->LinkPins(in, joyout);
         }
 

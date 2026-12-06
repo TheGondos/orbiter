@@ -9,6 +9,7 @@
 #include <memory>
 #include <functional>
 #include <chrono>
+#include <variant>
 
 #include "Pin.h"
 #include "NodeKeyBinds.h"
@@ -36,9 +37,15 @@ public:
     bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId);
 };
 
+// A button assignment can either be a basic button, or an hat direction
 struct ButtonAssignment {
-    NodeJoystick *jsnode;
-    int button = 0;
+    struct HatButton {
+        int hat = 0;
+        Pin::hat button;
+    };
+
+    NodeJoystick *jsnode = NULL;
+    std::variant<int, HatButton> button;
 
     void ToJSON(crude_json::value &out);
     bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId);
@@ -60,7 +67,7 @@ class InputDetector {
         }
     };
 
-    struct Candidate {
+    struct AxisCandidate {
         NodeJoystick *jsnode = NULL;
         int bestRange = 0;
         int axis;
@@ -77,7 +84,7 @@ class InputDetector {
     std::optional<HatAssignment> detectedHat;
     std::optional<AxisAssignment> detectedAxis;
 
-    Candidate bestCandidate;
+    AxisCandidate bestCandidate;
 public:
     void Reset() {
         detectedButton.reset();
@@ -154,4 +161,5 @@ public:
     bool DrawWizard(ControllerGraph *graph); // returns true on apply
     void DrawWizardActions(ControllerGraph *graph);
     void CreateGraphFromWizard(ControllerGraph *graph);
+    bool AssignButton(const char *str_id, std::optional<ButtonAssignment> &assignment);
 };

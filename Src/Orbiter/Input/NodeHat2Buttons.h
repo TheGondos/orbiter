@@ -17,5 +17,10 @@ public:
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
 
+    Pin *GetPinUp();
+    Pin *GetPinDown();
+    Pin *GetPinLeft();
+    Pin *GetPinRight();
+
     DECLARE_NODE_TRAITS(NodeHat2Buttons)
 };
