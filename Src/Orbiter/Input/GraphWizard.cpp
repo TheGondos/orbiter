@@ -1374,7 +1374,6 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             ImGui::EndGroup();
             ImGui::SameLine();
 
-            // FIXME: must wait for the hat to be released or the button will be detected immediatly as a hat button
             if(iaAltBtn.IsAssigned()) {
                 if(ImGui::Button("Reset alternative button assignment")) {
                     detector.Reset(nodes);
@@ -1389,7 +1388,8 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
 
                 ImGui::GetWindowDrawList()->AddText(pos + (ctrlSize - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), configuredText);
 
-            } else {
+            } else if(hat == Pin::hat::CENTERED) {
+                // We don't allow hat buttons here because they would instantly be detected after the camera hat
                 const char *btnDetectText = "Press the button for input alternative mode";
                 ImGui::Dummy(ctrlSize);
 
