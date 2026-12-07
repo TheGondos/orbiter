@@ -458,27 +458,27 @@ std::optional<AxisAssignment> InputDetector::DetectAxis()
     return std::nullopt;
 }
 
+static ImGuiID assignActiveId;
+
 bool GraphWizard::AssignButton(const char *str_id, InputAssignment &assignment)
 {
     if(!assignment.IsButton() && assignment.IsAssigned()) {
         assignment.Reset();
     }
 
-    static ImGuiID activeId;
-
     ImGuiID id = ImGui::GetID(str_id);
     bool changed = false;
 
     ImGui::PushID(str_id);
 
-    if(activeId == id) {
+    if(assignActiveId == id) {
         ImGui::ProgressBar(-1.0f * (float)ImGui::GetTime(), ImVec2(-FLT_MIN,0.0f), "Press a button...");
 
         if(ImGui::IsKeyPressed(ImGuiKey_Escape))
-            activeId = 0;
+            assignActiveId = 0;
         else if(auto detected = detector.DetectButton()) {
             assignment = *detected;
-            activeId = 0;
+            assignActiveId = 0;
             changed = true;
         }
     } else if(assignment.IsAssigned()) {
@@ -526,7 +526,7 @@ bool GraphWizard::AssignButton(const char *str_id, InputAssignment &assignment)
     } else {
         if(ImGui::Button("Assign button...", ImVec2(-FLT_MIN,0.0f))) {
             detector.Reset();
-            activeId = id;
+            assignActiveId = id;
         }
     }
 
@@ -540,21 +540,20 @@ bool GraphWizard::AssignHat(const char *str_id, InputAssignment &assignment)
     if(!assignment.IsHat() && assignment.IsAssigned()) {
         assignment.Reset();
     }
-    static ImGuiID activeId;
 
     ImGuiID id = ImGui::GetID(str_id);
     bool changed = false;
 
     ImGui::PushID(str_id);
 
-    if(activeId == id) {
-        ImGui::ProgressBar(-1.0f * (float)ImGui::GetTime(), ImVec2(-FLT_MIN,0.0f), "Press a button...");
+    if(assignActiveId == id) {
+        ImGui::ProgressBar(-1.0f * (float)ImGui::GetTime(), ImVec2(-FLT_MIN,0.0f), "Press hat button...");
 
         if(ImGui::IsKeyPressed(ImGuiKey_Escape))
-            activeId = 0;
+            assignActiveId = 0;
         else if(auto detected = detector.DetectHat()) {
             assignment = *detected;
-            activeId = 0;
+            assignActiveId = 0;
             changed = true;
         }
     } else if(assignment.IsAssigned()) {
@@ -585,7 +584,7 @@ bool GraphWizard::AssignHat(const char *str_id, InputAssignment &assignment)
     } else {
         if(ImGui::Button("Assign hat...", ImVec2(-FLT_MIN,0.0f))) {
             detector.Reset();
-            activeId = id;
+            assignActiveId = id;
         }
     }
 
@@ -599,22 +598,21 @@ bool GraphWizard::AssignAxis(const char *str_id, InputAssignment &assignment)
     if(!assignment.IsAxis() && assignment.IsAssigned()) {
         assignment.Reset();
     }
-    static ImGuiID activeId;
 
     ImGuiID id = ImGui::GetID(str_id);
     bool changed = false;
 
     ImGui::PushID(str_id);
 
-    if(activeId == id) {
+    if(assignActiveId == id) {
         ImGui::ProgressBar(-1.0f * (float)ImGui::GetTime(), ImVec2(-FLT_MIN,0.0f), "Move an axis...");
 
         if(ImGui::IsKeyPressed(ImGuiKey_Escape))
-            activeId = 0;
+            assignActiveId = 0;
         else if(auto detected = detector.DetectAxis()) {
             assignment = *detected;
             detector.Reset();
-            activeId = 0;
+            assignActiveId = 0;
             changed = true;
         }
     } else if(assignment.IsAssigned()) {
@@ -666,7 +664,7 @@ bool GraphWizard::AssignAxis(const char *str_id, InputAssignment &assignment)
     } else {
         if(ImGui::Button("Assign axis...", ImVec2(-FLT_MIN,0.0f))) {
             detector.Reset();
-            activeId = id;
+            assignActiveId = id;
         }
     }
 
