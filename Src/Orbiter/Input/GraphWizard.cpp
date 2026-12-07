@@ -336,11 +336,12 @@ std::optional<ButtonAssignment> InputDetector::DetectButton()
             idx = 0;
             for(auto val: jstate->hats) {
                 for(Pin::hat direction: directions) {
-                    if(jstate->hats[idx] == direction) {
+                    if(val == direction) {
                         detectedButton = ButtonAssignment{ jsnode, ButtonAssignment::HatButton{idx, direction}};
                         return detectedButton;
                     }
                 }
+                idx++;
             }
         }
     }
