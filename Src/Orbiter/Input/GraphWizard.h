@@ -208,13 +208,6 @@ public:
 
 class WizardConfig {
 public:
-    InputAssignment pitch;
-    InputAssignment bank;
-    InputAssignment yaw;
-    InputAssignment thrusters;
-    InputAssignment camera;
-    InputAssignment modkey;
-
     struct ModifierBinding {
         ImVec4 color;
         InputAssignment input;
@@ -255,6 +248,8 @@ class ControllerGraph;
 
 class GraphWizard {
 public:
+    InputAssignment *GetLegacyAssignment(const char *pinName);
+
     InputDetector detector;
     void ResetDetectors(const std::vector<std::unique_ptr<Node>> &nodes) {
         detector.Reset(nodes);

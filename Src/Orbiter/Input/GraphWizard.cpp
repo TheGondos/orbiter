@@ -21,6 +21,7 @@
 
 extern TimeData td;
 extern Orbiter *g_pOrbiter;
+static ImGuiID assignActiveId;
 
 void AxisAssignment::ToJSON(crude_json::value &out) {
     out["axis"]       = std::to_string(axis);
@@ -100,37 +101,6 @@ bool ButtonAssignment::FromJSON(crude_json::value &in, std::function<Node *(int)
 
 
 void WizardConfig::ToJSON(crude_json::value &out) {
-    if(pitch.IsAssigned()) {
-        crude_json::value tmp;
-        pitch.ToJSON(tmp);
-        out["pitch"] = tmp;
-    }
-    if(bank.IsAssigned()) {
-        crude_json::value tmp;
-        bank.ToJSON(tmp);
-        out["bank"] = tmp;
-    }
-    if(yaw.IsAssigned()) {
-        crude_json::value tmp;
-        yaw.ToJSON(tmp);
-        out["yaw"] = tmp;
-    }
-    if(thrusters.IsAssigned()) {
-        crude_json::value tmp;
-        thrusters.ToJSON(tmp);
-        out["thrusters"] = tmp;
-    }
-    if(camera.IsAssigned()) {
-        crude_json::value tmp;
-        camera.ToJSON(tmp);
-        out["camera"] = tmp;
-    }
-    if(modkey.IsAssigned()) {
-        crude_json::value tmp;
-        modkey.ToJSON(tmp);
-        out["modkey"] = tmp;
-    }
-
     // Save modifiers configuration
 
     auto serializeModifier = [](ModifierBinding &modifier) {
@@ -203,37 +173,6 @@ void WizardConfig::ToJSON(crude_json::value &out) {
 }
 
 bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId) {
-    if(in.contains("pitch")) {
-        AxisAssignment tmp;
-        if(tmp.FromJSON(in["pitch"], nodeFromId))
-            pitch = tmp;
-    }
-    if(in.contains("bank")) {
-        AxisAssignment tmp;
-        if(tmp.FromJSON(in["bank"], nodeFromId))
-            bank = tmp;
-    }
-    if(in.contains("yaw")) {
-        AxisAssignment tmp;
-        if(tmp.FromJSON(in["yaw"], nodeFromId))
-            yaw = tmp;
-    }
-    if(in.contains("thrusters")) {
-        AxisAssignment tmp;
-        if(tmp.FromJSON(in["thrusters"], nodeFromId))
-            thrusters = tmp;
-    }
-    if(in.contains("camera")) {
-        HatAssignment tmp;
-        if(tmp.FromJSON(in["camera"], nodeFromId))
-            camera = tmp;
-    }
-    if(in.contains("modkey")) {
-        ButtonAssignment tmp;
-        if(tmp.FromJSON(in["modkey"], nodeFromId))
-            modkey = tmp;
-    }
-
     actions.clear();
 
     if (in.contains("actions") && in["actions"].is_array()) {
@@ -458,7 +397,15 @@ std::optional<AxisAssignment> InputDetector::DetectAxis()
     return std::nullopt;
 }
 
-static ImGuiID assignActiveId;
+InputAssignment *GraphWizard::GetLegacyAssignment(const char *pinName)
+{
+    for(auto &action: wcfg.actions) {
+        if(action.nodeType == NodeTraits<NodeLegacyControls>::TypeName && action.pinName == pinName) {
+            return &action.input;
+        }
+    }
+    return NULL;
+}
 
 bool GraphWizard::AssignButton(const char *str_id, InputAssignment &assignment)
 {
@@ -851,10 +798,6 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
             // Controller name
             ImGui::TableSetColumnIndex(2);
 
-//            if (mod->button)
-//                ImGui::TextUnformatted(mod->button->jsnode->name.c_str());
-//            else
-//                ImGui::TextUnformatted("-");
             ImGui::TextUnformatted(mod->input.GetControllerName());
 
             ImGui::PopID();
@@ -1219,10 +1162,6 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
 
             ImGui::TableSetColumnIndex(3);
 
-//            if (keybind.button)
-//                ImGui::TextUnformatted(keybind.button->jsnode->name.c_str());
-//            else
-//                ImGui::TextUnformatted("-");
             ImGui::TextUnformatted(keybind.input.GetControllerName());
 
 
@@ -1257,7 +1196,9 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
 bool GraphWizard::DrawWizard(ControllerGraph *graph)
 {
     const std::vector<std::unique_ptr<Node>> &nodes = graph->nodes;
-    auto configureAxis = [this, &nodes](ImVec2 size, const char *title, const char *axisDetectText, InputAssignment &ia, int axis) {
+    auto configureAxis = [this, &nodes](ImVec2 size, const char *title, const char *axisDetectText, const char *pinName, int axis) {
+        InputAssignment *ia = GetLegacyAssignment(pinName);
+
         const ImGuiStyle& style = ImGui::GetStyle();
         float ctrlWidth = (size.x - style.ItemSpacing.x) / 2.0f;
         ImVec2 ctrlSize(ctrlWidth, ctrlWidth);
@@ -1265,11 +1206,11 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
         ImGui::PushFont(NULL, style.FontSizeBase * 2.0f);
         ImGui::SeparatorText(title);
         ImGui::PopFont();
-        if(ia.IsAssigned()) {
-            AxisAssignment &aa = ia.As<AxisAssignment>();
+        if(ia && ia->IsAssigned()) {
+            AxisAssignment &aa = ia->As<AxisAssignment>();
             if(ImGui::Button("Reset axis configuration")) {
                 detector.Reset(nodes);
-                ia.Reset();
+                ia->Reset();
                 return;
             }
             ImGui::SameLine();
@@ -1288,7 +1229,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             NodeJoystick *jsnode = aa.jsnode;
             if(!jsnode->IsAttached()) {
                 detector.Reset(nodes);
-                ia.Reset();
+                ia->Reset();
                 return;
             }
             Joystick *joy = jsnode->GetJoystick();
@@ -1325,24 +1266,38 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
 
             ImGui::PopFont();
             auto detected = detector.DetectAxis();
-            if(detected) ia = *detected;
+            if(detected) {
+                if(!ia) {
+                    WizardConfig::ActionBinding binding;
+                    binding.nodeType = NodeTraits<NodeLegacyControls>::TypeName;
+                    binding.pinName = pinName;
+                    binding.modifier = WizardConfig::Modifier::Any;
+                    binding.input = *detected;
+                    wcfg.actions.emplace_back(binding);
+                } else {
+                    *ia = *detected;
+                }
+            }
         }
     };
 
-    auto configureCamera = [this, &nodes](ImVec2 size, const char *title, const char *axisDetectText, InputAssignment &iaHat, InputAssignment &iaAltBtn) {
+    auto configureCamera = [this, &nodes](ImVec2 size, const char *title, const char *axisDetectText, const char *hatPinName, const char *altPinName) {
         const ImGuiStyle& style = ImGui::GetStyle();
         float ctrlWidth = (size.x - style.ItemSpacing.x) / 2.0f;
         ImVec2 ctrlSize(ctrlWidth, ctrlWidth);
 
+        InputAssignment *iaHat = GetLegacyAssignment(hatPinName);
+        InputAssignment *iaAltBtn = GetLegacyAssignment(altPinName);
+
         ImGui::PushFont(NULL, style.FontSizeBase * 2.0f);
         ImGui::SeparatorText(title);
         ImGui::PopFont();
-        if(iaHat.IsAssigned()) {
-            HatAssignment &ha = iaHat.As<HatAssignment>();
+        if(iaHat && iaHat->IsAssigned()) {
+            HatAssignment &ha = iaHat->As<HatAssignment>();
             ImGui::BeginGroup();
             if(ImGui::Button("Reset camera configuration")) {
                 detector.Reset(nodes);
-                iaHat.Reset();
+                iaHat->Reset();
                 ImGui::EndGroup();
                 return;
             }
@@ -1353,8 +1308,9 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             NodeJoystick *jsnode = ha.jsnode;
             if(!jsnode->IsAttached()) {
                 detector.Reset(nodes);
-                iaHat.Reset();
-                iaAltBtn.Reset();
+                iaHat->Reset();
+                if(iaAltBtn)
+                    iaAltBtn->Reset();
                 ImGui::EndGroup();
                 return;
             }
@@ -1372,10 +1328,10 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             ImGui::EndGroup();
             ImGui::SameLine();
 
-            if(iaAltBtn.IsAssigned()) {
+            if(iaAltBtn && iaAltBtn->IsAssigned()) {
                 if(ImGui::Button("Reset alternative button assignment")) {
                     detector.Reset(nodes);
-                    iaAltBtn.Reset();
+                    iaAltBtn->Reset();
                     return;
                 }
 
@@ -1396,9 +1352,19 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
 
                 ImGui::GetWindowDrawList()->AddText(pos + (ctrlSize - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), btnDetectText);
 
-                // FIXME: DetectButton should return InputAssignment directly
-                auto ba = detector.DetectButton();
-                if(ba) iaAltBtn = *ba;
+                auto detected = detector.DetectButton();
+                if(detected) {
+                    if(!iaAltBtn) {
+                        WizardConfig::ActionBinding binding;
+                        binding.nodeType = NodeTraits<NodeLegacyControls>::TypeName;
+                        binding.pinName = altPinName;
+                        binding.modifier = WizardConfig::Modifier::Any;
+                        binding.input = *detected;
+                        wcfg.actions.emplace_back(binding);
+                    } else {
+                        *iaAltBtn = *detected;
+                    }
+                }
             }
         } else {
             ImGui::Dummy(size);
@@ -1411,8 +1377,20 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             ImGui::GetWindowDrawList()->AddText(pos + (size - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), axisDetectText);
 
             ImGui::PopFont();
+
             auto detected = detector.DetectHat();
-            if(detected) iaHat = *detected;
+            if(detected) {
+                if(!iaHat) {
+                    WizardConfig::ActionBinding binding;
+                    binding.nodeType = NodeTraits<NodeLegacyControls>::TypeName;
+                    binding.pinName = hatPinName;
+                    binding.modifier = WizardConfig::Modifier::Any;
+                    binding.input = *detected;
+                    wcfg.actions.emplace_back(binding);
+                } else {
+                    *iaHat = *detected;
+                }
+            }
         }
     };
 
@@ -1425,19 +1403,19 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
 
     const WizardTab tabs[] =  {
         {
-            "Pitch", [&](const ImVec2 &sz) { configureAxis(sz, "Pitch configuration", "Move your pitch control", wcfg.pitch, CONFIGURE_PITCH); }
+            "Pitch", [&](const ImVec2 &sz) { configureAxis(sz, "Pitch configuration", "Move your pitch control", "PitchVert", CONFIGURE_PITCH); }
         },
         {
-            "Bank", [&](const ImVec2 &sz) { configureAxis(sz, "Bank configuration", "Move your bank control", wcfg.bank, CONFIGURE_BANK); }
+            "Bank", [&](const ImVec2 &sz) { configureAxis(sz, "Bank configuration", "Move your bank control", "BankYaw", CONFIGURE_BANK); }
         },
         {
-            "Yaw", [&](const ImVec2 &sz) { configureAxis(sz, "Yaw configuration", "Move your yaw control", wcfg.yaw, CONFIGURE_YAW); }
+            "Yaw", [&](const ImVec2 &sz) { configureAxis(sz, "Yaw configuration", "Move your yaw control", "YawLat", CONFIGURE_YAW); }
         },
         {
-            "Engine", [&](const ImVec2 &sz) { configureAxis(sz, "Engine throttle", "Move your thrust control", wcfg.thrusters, CONFIGURE_ENGINE); }
+            "Engine", [&](const ImVec2 &sz) { configureAxis(sz, "Engine throttle", "Move your thrust control", "MainEngine", CONFIGURE_ENGINE); }
         },
         {
-            "Camera", [&](const ImVec2 &sz) { configureCamera(sz, "Camera configuration", "Touch the hat/dpad that controls the camera", wcfg.camera, wcfg.modkey); }
+            "Camera", [&](const ImVec2 &sz) { configureCamera(sz, "Camera configuration", "Touch the hat/dpad that controls the camera", "CamPanel", "ModKey"); }
         },
         {
             "Actions", [&](const ImVec2 &) { DrawWizardActions(graph); }
@@ -1621,9 +1599,11 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
         return NULL;
     };
 
-    auto linkJoyPin = [this, legacy, graph](InputAssignment &ia, const char *inputPin) {
-        if(ia.IsAssigned()) {
-            AxisAssignment &aa = ia.As<AxisAssignment>();
+    auto linkJoyPin = [this, legacy, graph](const char *inputPin) {
+        InputAssignment *ia = GetLegacyAssignment(inputPin);
+
+        if(ia && ia->IsAssigned()) {
+            AxisAssignment &aa = ia->As<AxisAssignment>();
             Pin *output = aa.jsnode->PinFromAxis(aa.axis);
             output->context = aa.context;
 
@@ -1632,29 +1612,33 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
         }
     };
 
-    auto linkCameraPin = [this, legacy, graph](InputAssignment &ia, const char *inputPin) {
-        if(ia.IsAssigned()) {
-            HatAssignment &ha = ia.As<HatAssignment>();
+    auto linkCameraPin = [this, legacy, graph](const char *inputPin) {
+        InputAssignment *ia = GetLegacyAssignment(inputPin);
+
+        if(ia && ia->IsAssigned()) {
+            HatAssignment &ha = ia->As<HatAssignment>();
             Pin *output = ha.jsnode->PinFromHat(ha.hat);
             Pin *input = legacy->GetInputPinFromName(inputPin);
             graph->LinkPins(input, output);
         }
     };
 
-    auto linkAltmodePin = [this, legacy, graph, &GetInputAssignmentPin](InputAssignment &ia, const char *inputPin) {
-        if(ia.IsAssigned()) {
-            Pin *output = GetInputAssignmentPin(ia);
+    auto linkAltmodePin = [this, legacy, graph, &GetInputAssignmentPin](const char *inputPin) {
+        InputAssignment *ia = GetLegacyAssignment(inputPin);
+
+        if(ia && ia->IsAssigned()) {
+            Pin *output = GetInputAssignmentPin(*ia);
             Pin *input = legacy->GetInputPinFromName(inputPin);
             graph->LinkPins(input, output);
         }
     };
 
-    linkJoyPin(wcfg.pitch,      "PitchVert");
-    linkJoyPin(wcfg.bank,       "BankYaw");
-    linkJoyPin(wcfg.yaw,        "YawLat");
-    linkJoyPin(wcfg.thrusters,  "MainEngine");
-    linkCameraPin(wcfg.camera,  "CamPanel");
-    linkAltmodePin(wcfg.modkey, "ModKey");
+    linkJoyPin("PitchVert");
+    linkJoyPin("BankYaw");
+    linkJoyPin("YawLat");
+    linkJoyPin("MainEngine");
+    linkCameraPin("CamPanel");
+    linkAltmodePin("ModKey");
 
     // Action groups
 
