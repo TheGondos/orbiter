@@ -221,7 +221,9 @@ public:
         Mod1,
         Mod2,
         Mod12,
-        Any
+        Any,
+        Mod1then2,
+        Mod2then1,
     };
 
     struct ActionBinding {

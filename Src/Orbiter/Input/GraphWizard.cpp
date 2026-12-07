@@ -9,6 +9,7 @@
 #include "NodeLegacyControls.h"
 #include "NodeModSelector.h"
 #include "NodeFilter.h"
+#include "NodeSequence.h"
 #include "IconsFontAwesome6.h"
 #include "Keymap.h"
 #include "Orbiter.h"
@@ -856,6 +857,8 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
             width = mod2Width;
             break;
         case WizardConfig::Modifier::Mod12:
+        case WizardConfig::Modifier::Mod1then2:
+        case WizardConfig::Modifier::Mod2then1:
             width = mod1Width + mod2Width + plusWidth + gap * 2.0f;
             break;
         case WizardConfig::Modifier::Any:
@@ -872,18 +875,25 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
             drawBox(dl, ImVec2(x, y), size, ImVec4(0, 0, 0, 0), "None");
         }
 
-        if (value == WizardConfig::Modifier::Mod1 || value == WizardConfig::Modifier::Mod12) {
+        if (value == WizardConfig::Modifier::Mod1 || value == WizardConfig::Modifier::Mod12 || value == WizardConfig::Modifier::Mod1then2 || value == WizardConfig::Modifier::Mod2then1) {
             float w = drawBox(dl, ImVec2(x, y), size, wcfg.mod1.color, "Mod1");
             x += w;
         }
 
         if (value == WizardConfig::Modifier::Mod12) {
             dl->AddText(ImVec2(x + gap, y), ImGui::GetColorU32(ImGuiCol_Text), "+");
-
+            x += gap + plusWidth + gap;
+        }
+        if (value == WizardConfig::Modifier::Mod1then2) {
+            dl->AddText(ImVec2(x + gap, y), ImGui::GetColorU32(ImGuiCol_Text), ">");
+            x += gap + plusWidth + gap;
+        }
+        if (value == WizardConfig::Modifier::Mod2then1) {
+            dl->AddText(ImVec2(x + gap, y), ImGui::GetColorU32(ImGuiCol_Text), "<");
             x += gap + plusWidth + gap;
         }
 
-        if (value == WizardConfig::Modifier::Mod2 || value == WizardConfig::Modifier::Mod12) {
+        if (value == WizardConfig::Modifier::Mod2 || value == WizardConfig::Modifier::Mod12 || value == WizardConfig::Modifier::Mod1then2 || value == WizardConfig::Modifier::Mod2then1) {
             drawBox(dl, ImVec2(x, y), size, wcfg.mod2.color, "Mod2");
         }
         if (value == WizardConfig::Modifier::Any) {
@@ -924,7 +934,7 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
             ImGui::TableSetColumnIndex(0);
 
             if (TableCombo("##Modifier", " ")) {
-                for (int j = 0; j < 5; ++j) {
+                for (int j = 0; j < 7; ++j) {
                     ImGui::PushID(j);
 
                     if (ImGui::Selectable("##Modifier", binding.modifier == (WizardConfig::Modifier)j, 0,
@@ -1644,6 +1654,8 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
 
     // Create a decoder for the selection by modifiers
     NodeModSelector *sel = graph->AddDefaultNode<NodeModSelector>();
+    // Create a sequence detector to detect in which order the modifiers have been pressed
+    NodeSequence *seq = graph->AddDefaultNode<NodeSequence>();
     
     // Link it to the modifier buttons
     if(wcfg.mod1.input.IsAssigned()) {
@@ -1651,6 +1663,10 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
         assert(output);
 
         Pin *input = sel->GetInputPinFromName("iMod1");
+        assert(input);
+        graph->LinkPins(input, output);
+
+        input = seq->GetInputPinFromName("iMod1");
         assert(input);
         graph->LinkPins(input, output);
     }
@@ -1661,6 +1677,10 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
         Pin *input = sel->GetInputPinFromName("iMod2");
         assert(input);
         graph->LinkPins(input, output);
+
+        input = seq->GetInputPinFromName("iMod2");
+        assert(input);
+        graph->LinkPins(input, output);
     }
 
     // Create filter nodes for each modifier arrangement
@@ -1669,6 +1689,8 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
     NodeFilter *mod2filter  = graph->AddDefaultNode<NodeFilter>();
     NodeFilter *mod12filter = graph->AddDefaultNode<NodeFilter>();
     NodeFilter *nonefilter  = graph->AddDefaultNode<NodeFilter>();
+    NodeFilter *mod1then2filter = graph->AddDefaultNode<NodeFilter>();
+    NodeFilter *mod2then1filter = graph->AddDefaultNode<NodeFilter>();
 
     // Link decoder to the filters
     Pin *dst = nonefilter->GetInputPinFromName("enable");
@@ -1685,6 +1707,14 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
 
     dst = mod12filter->GetInputPinFromName("enable");
     src = sel->GetOutputPinFromName("oMod12");
+    graph->LinkPins(dst, src);
+
+    dst = mod1then2filter->GetInputPinFromName("enable");
+    src = seq->GetOutputPinFromName("oMod1then2");
+    graph->LinkPins(dst, src);
+
+    dst = mod2then1filter->GetInputPinFromName("enable");
+    src = seq->GetOutputPinFromName("oMod2then1");
     graph->LinkPins(dst, src);
 
     // From a modifier and input assignment, return the pin that provides the value
@@ -1706,6 +1736,12 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
                 break;
             case WizardConfig::Modifier::Mod12:
                 filter = mod12filter;
+                break;
+            case WizardConfig::Modifier::Mod1then2:
+                filter = mod1then2filter;
+                break;
+            case WizardConfig::Modifier::Mod2then1:
+                filter = mod2then1filter;
                 break;
             case WizardConfig::Modifier::Any:
                 return GetInputAssignmentPin(ia);
