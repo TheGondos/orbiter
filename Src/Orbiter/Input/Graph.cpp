@@ -12,6 +12,7 @@
 #include "NodeKeyBinds.h"
 #include "NodeHat2Buttons.h"
 #include "NodeSequence.h"
+#include "NodeHUDCtl.h"
 #include "Joystick.h"
 #include <set>
 #include <algorithm>
@@ -801,4 +802,5 @@ void ControllerGraph::GlobalInit()
     nodeFactory.Register<NodeKeyBinds>();
     nodeFactory.Register<NodeHat2Buttons>();
     nodeFactory.Register<NodeSequence>();
+    nodeFactory.Register<NodeHUDCtl>();
 }
