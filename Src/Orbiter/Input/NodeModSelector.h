@@ -14,7 +14,7 @@ public:
     OutputPin<Pin::type::Button> oMod2;
     OutputPin<Pin::type::Button> oMod12;
 
-    NodeModSelector():Node("Mod Selector") {}
+    NodeModSelector():Node("Mod selector") {}
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
 

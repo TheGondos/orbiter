@@ -22,7 +22,7 @@ public:
 
     std::vector<KeyBind> keybinds;
 public:
-    NodeKeyBinds():Node("Key Bindings") {}
+    NodeKeyBinds():Node("Key bindings") {}
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
     void Draw(std::function<bool(const Pin *)> filter) override;

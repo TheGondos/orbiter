@@ -12,8 +12,10 @@ public:
     InputPin<Pin::type::ButtonPressed> rotation;
     InputPin<Pin::type::ButtonPressed> off;
     InputPin<Pin::type::ButtonPressed> toggle;
+    OutputPin<Pin::type::Button> outTranslation;
+    OutputPin<Pin::type::Button> outRotation;
 
-    NodeRCSMode():Node("RCS Mode") {}
+    NodeRCSMode():Node("RCS mode") {}
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
 
