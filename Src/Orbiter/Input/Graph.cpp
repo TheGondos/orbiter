@@ -13,6 +13,7 @@
 #include "NodeHat2Buttons.h"
 #include "NodeSequence.h"
 #include "NodeHUDCtl.h"
+#include "NodeCustomActionGroup.h"
 #include "Joystick.h"
 #include <set>
 #include <algorithm>
@@ -629,6 +630,7 @@ Node *ControllerGraph::GetActionNode(const std::string &type)
             return n.get();
         }
     }
+    assert(0);
     return NULL;
 }
 
@@ -642,17 +644,37 @@ Node *ControllerGraph::GetNodeFromId(int id)
     return NULL;
 }
 
+// Action nodes always exist. Create the ones missing from the JSON file.
 void ControllerGraph::CreateActionNodes()
 {
     for(auto &nodeinfo: nodeFactory.types) {
         NodeFactory::NodeInfo ni = nodeinfo.second;
-        if(ni.isAction && ! HasActionNode(nodeinfo.first)) {
+        if(ni.isAction && !ni.isCustom && !HasActionNode(nodeinfo.first)) {
             Node *node = ni.maker();
             node->InitDefault(nodeidgen++);
             node->enabled = false;
             AddNode(std::unique_ptr<Node>(node));
         }
     }
+}
+
+NodeCustomActionGroup *ControllerGraph::CreateCustomActionGroup(const char *stablename, const char *name, ActionDesc *desc)
+{
+    for(auto &node: nodes) {
+        NodeCustomActionGroup *ag = dynamic_cast<NodeCustomActionGroup *>(node.get());
+        if(ag && ag->stablename == stablename) {
+            ag->ReconcileDesc(desc);
+            return ag;
+        }
+    }
+
+    auto node = std::make_unique<NodeCustomActionGroup>();
+    node->InitFromDesc(name, desc, nodeidgen++);
+    node->stablename = stablename;
+    NodeCustomActionGroup *ret = node.get();
+    AddNode(std::move(node));
+
+    return ret;
 }
 
 void ControllerGraph::Save(const char *path)
@@ -690,11 +712,13 @@ void ControllerGraph::Reset()
     m_Context = ed::CreateEditor(&config);
     ed::SetCurrentEditor(m_Context);
 
-    // Remove Nodes that are neither NodeJoysticks or unique nodes
+    // Remove Nodes that are neither NodeJoysticks, NodeCustomActionGroup or action nodes
     nodes.erase(
         std::remove_if(nodes.begin(), nodes.end(),
             [this](const std::unique_ptr<Node>& node) {
                 if(dynamic_cast<NodeJoystick*>(node.get()))
+                    return false;
+                if(dynamic_cast<NodeCustomActionGroup*>(node.get()))
                     return false;
 
                 auto it = nodeFactory.types.find(node->GetTypeName());
@@ -709,6 +733,9 @@ void ControllerGraph::Reset()
     }
 
     links.clear();
+    linkidgen = 1;
+
+    // FIXME: reset nodeidgen to the minimun value possible given the remaining nodes
 }
 
 bool ControllerGraph::Load(const char *path)
@@ -803,4 +830,5 @@ void ControllerGraph::GlobalInit()
     nodeFactory.Register<NodeHat2Buttons>();
     nodeFactory.Register<NodeSequence>();
     nodeFactory.Register<NodeHUDCtl>();
+    nodeFactory.Register<NodeCustomActionGroup>();
 }

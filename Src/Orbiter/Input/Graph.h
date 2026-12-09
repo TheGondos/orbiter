@@ -10,6 +10,7 @@
 #include <functional>
 #include "crude_json.h"
 #include "NodeKeyBinds.h"
+#include "NodeCustomActionGroup.h"
 #include "GraphWizard.h"
 
 namespace ed = ax::NodeEditor;
@@ -31,11 +32,12 @@ public:
     struct NodeInfo {
         std::function<Node *()> maker;
         bool isAction;
+        bool isCustom;
     };
     std::map<std::string, NodeInfo> types;
 
     template <typename T> void Register() {
-        types[NodeTraits<T>::TypeName]={[]()->Node * { return new T(); }, NodeTraits<T>::IsAction};
+        types[NodeTraits<T>::TypeName]={[]()->Node * { return new T(); }, NodeTraits<T>::IsAction, NodeTraits<T>::IsCustom};
     }
 
     Node *MakeNode(const char *type) {
@@ -71,8 +73,6 @@ public:
     ~ControllerGraph();
     void Update(bool dryrun);
     void DrawEditor();
-//    bool DrawWizard(); // returns true on apply
-//    void DrawWizardActions();
     void AddNode(std::unique_ptr<Node> node);
     void DeleteNode(Node *node);
     bool NodeHasRoom(ImVec2 pos, ImVec2 size);
@@ -101,6 +101,7 @@ public:
     Node *GetActionNode(const std::string &type);
     Node *GetNodeFromId(int id);
     void CreateActionNodes();
+    NodeCustomActionGroup *CreateCustomActionGroup(const char *stablename, const char *name, ActionDesc *desc);
     template <typename T>
     T *AddDefaultNode() {
         Node *node = nodeFactory.MakeNode<T>();
@@ -108,4 +109,5 @@ public:
         AddNode(std::unique_ptr<Node>(node));
         return dynamic_cast<T *>(node);
     }
+
 };

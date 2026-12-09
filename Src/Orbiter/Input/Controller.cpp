@@ -1,3 +1,6 @@
+#define STRICT 1
+#define OAPI_IMPLEMENTATION
+
 #include "Controller.h"
 #include "Orbiter.h"
 #include "Config.h"
@@ -99,4 +102,62 @@ void InputController::ScanControllers()
     }
 
     SDL_free(ids);
+}
+
+void InputController::FocusChanged(Vessel *newVessel) {
+    oapiAddNotification(OAPINOTIF_INFO, "Switching vessel", newVessel->Name());
+
+    // Disable action groups for the current vessel
+    {
+        auto [first, last] = vesselActionGroups.equal_range(currentVessel);
+        for (auto it = first; it != last; ++it) {
+            ActionContext &ac = it->second;
+            ac.actionGroup->SetAction(NULL, NULL);
+        }
+    }
+
+    // Enable action groups for the new vessel
+    {
+        auto [first, last] = vesselActionGroups.equal_range(newVessel);
+        for (auto it = first; it != last; ++it) {
+            ActionContext &ac = it->second;
+            ac.actionGroup->SetAction(ac.cbAction, ac.context);
+        }
+    }
+    currentVessel = newVessel;
+}
+
+ACTIONGROUP_HANDLE InputController::RegisterActionGroup(const char *stablename, const char *name, ActionDesc *actionDesc)
+{
+    return graph->CreateCustomActionGroup(stablename, name, actionDesc);
+}
+
+void InputController::UnregisterActionGroup(ACTIONGROUP_HANDLE h)
+{
+    // figure out what we should do
+}
+
+void InputController::SubscribeActionGroup(ACTIONGROUP_HANDLE h, Vessel *vessel, CbAction cbAction, void *context)
+{
+    NodeCustomActionGroup *ag = (NodeCustomActionGroup *)h;
+    ActionContext ac{cbAction, context, ag};
+    vesselActionGroups.emplace(vessel, ac);
+}
+void InputController::UnsubscribeActionGroup(ACTIONGROUP_HANDLE h, Vessel *vessel)
+{
+    NodeCustomActionGroup *ag = (NodeCustomActionGroup *)h;
+    ActionContext ac{ag->vesselAction, ag->vesselContext, ag};
+
+    auto [first, last] = vesselActionGroups.equal_range(vessel);
+    vesselActionGroups.erase(first, last);
+}
+
+
+DLLEXPORT ACTIONGROUP_HANDLE oapiRegisterActionGroup(const char *stablename, const char *name, ActionDesc *actionDesc)
+{
+    return InputController::RegisterActionGroup(stablename, name, actionDesc);
+}
+DLLEXPORT void oapiUnregisterActionGroup(ACTIONGROUP_HANDLE h)
+{
+    InputController::UnregisterActionGroup(h);
 }

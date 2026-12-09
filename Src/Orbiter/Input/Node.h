@@ -15,6 +15,15 @@
     template <> struct NodeTraits<T> { \
         static constexpr const char* TypeName = #T; \
         static constexpr bool IsAction = true; \
+        static constexpr bool IsCustom = false; \
+    };
+
+#define DECLARE_CUSTOMACTION_NODE(T) \
+    class T; \
+    template <> struct NodeTraits<T> { \
+        static constexpr const char* TypeName = #T; \
+        static constexpr bool IsAction = true; \
+        static constexpr bool IsCustom = true; \
     };
 
 #define DECLARE_NODE(T) \
@@ -22,11 +31,13 @@
     template <> struct NodeTraits<T> { \
         static constexpr const char* TypeName = #T; \
         static constexpr bool IsAction = false; \
+        static constexpr bool IsCustom = false; \
     };
 
 #define DECLARE_NODE_TRAITS(T) \
     const char* GetTypeName() const override { return NodeTraits<T>::TypeName; } \
-    bool IsAction() const override { return NodeTraits<T>::IsAction; }
+    bool IsAction() const override { return NodeTraits<T>::IsAction; } \
+    bool IsCustom() const override { return NodeTraits<T>::IsCustom; }
 
 template <typename T>
 struct NodeTraits; // Intentionally undefined
@@ -138,6 +149,7 @@ public:
     // Serialization
     virtual const char* GetTypeName() const = 0;
     virtual bool IsAction() const = 0;
+    virtual bool IsCustom() const = 0;
     virtual void ToJSON(crude_json::value &out);
     virtual void InitFromJSON(const crude_json::value &in);
     const crude_json::value *jsonTemplate = NULL;

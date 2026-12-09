@@ -11043,6 +11043,18 @@ bool VESSEL::MeshgroupTransform (VISHANDLE vis, const MESHGROUP_TRANSFORM &mt) c
 	return false; // not supported yet
 }
 
+#include "Input/Controller.h"
+
+void VESSEL::SubscribeActionGroup(ACTIONGROUP_HANDLE h, CbAction cbAction, void *context)
+{
+    InputController::SubscribeActionGroup(h, vessel, cbAction, context);
+}
+void VESSEL::UnsubscribeActionGroup(ACTIONGROUP_HANDLE h)
+{
+    InputController::UnsubscribeActionGroup(h, vessel);
+}
+
+
 // ==============================================================
 // Obsolete VESSEL methods
 

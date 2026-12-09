@@ -3,9 +3,12 @@
 #include <string>
 #include <unordered_map>
 #include <memory>
+#include <map>
 #include "Joystick.h"
 #include <windows.h>
 #include "OrbiterSDK.h"
+#include "Vessel.h"
+#include "NodeCustomActionGroup.h"
 
 class ControllerGraph;
 class NodeLegacyControls;
@@ -38,10 +41,25 @@ class InputController {
     static inline std::unordered_map<uint32_t, std::unique_ptr<Joystick>> joysticks;
     static inline std::unique_ptr<ControllerWizard> wizard;
     static inline std::unique_ptr<ControllerEditor> editor;
+
+    struct ActionContext {
+        CbAction cbAction;
+        void *context;
+        NodeCustomActionGroup *actionGroup;
+    };
+
+    static inline std::multimap<Vessel *, ActionContext> vesselActionGroups;
+    static inline Vessel *currentVessel;
 public:
     static void GlobalInit();
     static void GlobalExit();
     static void GetJoystickCtrl(float ctrl[15]);
     static ControllerGraph *GetGraph() { return graph; }
     static void ScanControllers();
+    static ACTIONGROUP_HANDLE RegisterActionGroup(const char *stablename, const char *name, ActionDesc *actionDesc);
+    static void UnregisterActionGroup(ACTIONGROUP_HANDLE);
+
+    static void SubscribeActionGroup(ACTIONGROUP_HANDLE h, Vessel *vessel, CbAction cbAction, void *context);
+    static void UnsubscribeActionGroup(ACTIONGROUP_HANDLE h, Vessel *vessel);
+    static void FocusChanged(Vessel *newVessel);
 };

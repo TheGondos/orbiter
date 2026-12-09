@@ -1222,6 +1222,10 @@ Vessel *Orbiter::SetFocusObject (Vessel *vessel, bool setview)
 {
 	if (vessel == g_focusobj) return 0; // nothing to do
 
+	// Inform the controller manager before switching in case the user
+	// uses the current focused object in her callbacks
+	InputController::FocusChanged(vessel);
+
 	g_pfocusobj = g_focusobj;
 	g_focusobj = vessel;
 
