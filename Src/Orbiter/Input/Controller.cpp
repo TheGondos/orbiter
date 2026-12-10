@@ -15,11 +15,11 @@ extern Orbiter* g_pOrbiter;
 
 static void OpenWizardClbk(void *context)
 {
-    ControllerWizard *wz = (ControllerWizard *)context;
+    DlgWizard *wz = (DlgWizard *)context;
     oapiOpenDialog(wz);
 }
 
-void ControllerWizard::OnDraw()
+void DlgWizard::OnDraw()
 {
     ControllerGraph *graph = InputController::GetGraph();
     if(graph->wizard.DrawWizard(graph)) {
@@ -29,11 +29,11 @@ void ControllerWizard::OnDraw()
 
 static void OpenEditorClbk(void *context)
 {
-    ControllerEditor *ed = (ControllerEditor *)context;
+    DlgEditor *ed = (DlgEditor *)context;
     oapiOpenDialog(ed);
 }
 
-void ControllerEditor::OnDraw()
+void DlgEditor::OnDraw()
 {
     ControllerGraph *graph = InputController::GetGraph();
     graph->DrawEditor();
@@ -41,20 +41,20 @@ void ControllerEditor::OnDraw()
 
 void InputController::GlobalInit()
 {
-    wizard = std::make_unique<ControllerWizard>();
-    editor = std::make_unique<ControllerEditor>();
+    dlgWizard = std::make_unique<DlgWizard>();
+    dlgEditor = std::make_unique<DlgEditor>();
     ControllerGraph::GlobalInit();
     graph = new ControllerGraph();
 
-    m_cmdWizard = oapiRegisterCustomCmd((char*)"Joystick configuration wizard", (char*)"Joystick configuration wizard", OpenWizardClbk, wizard.get());
-    m_cmdEditor = oapiRegisterCustomCmd((char*)"Joystick expert configuration", (char*)"Joystick expert configuration", OpenEditorClbk, editor.get());
+    m_cmdWizard = oapiRegisterCustomCmd((char*)"Joystick configuration wizard", (char*)"Joystick configuration wizard", OpenWizardClbk, dlgWizard.get());
+    m_cmdEditor = oapiRegisterCustomCmd((char*)"Joystick expert configuration", (char*)"Joystick expert configuration", OpenEditorClbk, dlgEditor.get());
 
 }
 
 void InputController::GlobalExit()
 {
-    wizard.reset();
-    editor.reset();
+    dlgWizard.reset();
+    dlgEditor.reset();
     delete graph;
 }
 

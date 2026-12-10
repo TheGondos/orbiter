@@ -30,28 +30,28 @@ static ImVec4 GetStateColor(const Pin *pin) {
     switch(pin->ptype) {
         case Pin::type::Axis:
             if(pin->fVal > 0.0f) {
-                color.x = 0.5f * (1.0f-pin->fVal) + 0.902 * pin->fVal;
-                color.y = 0.5f * (1.0f-pin->fVal) + 0.624 * pin->fVal;
-                color.z = 0.5f * (1.0f-pin->fVal) + 0.000 * pin->fVal;
+                color.x = 0.5f * (1.0f - pin->fVal) + 0.902 * pin->fVal;
+                color.y = 0.5f * (1.0f - pin->fVal) + 0.624 * pin->fVal;
+                color.z = 0.5f * (1.0f - pin->fVal) + 0.000 * pin->fVal;
             } else {
-                color.x = 0.5f * (1.0f+pin->fVal) - 0.337 * pin->fVal;
-                color.y = 0.5f * (1.0f+pin->fVal) - 0.706 * pin->fVal;
-                color.z = 0.5f * (1.0f+pin->fVal) - 0.914 * pin->fVal;
+                color.x = 0.5f * (1.0f + pin->fVal) - 0.337 * pin->fVal;
+                color.y = 0.5f * (1.0f + pin->fVal) - 0.706 * pin->fVal;
+                color.z = 0.5f * (1.0f + pin->fVal) - 0.914 * pin->fVal;
             }
             break;
         case Pin::type::HalfAxis:
-            color.x = 0.5f * (1.0f-pin->fVal) + 0.902 * pin->fVal;
-            color.y = 0.5f * (1.0f-pin->fVal) + 0.624 * pin->fVal;
-            color.z = 0.5f * (1.0f-pin->fVal) + 0.000 * pin->fVal;
+            color.x = 0.5f * (1.0f - pin->fVal) + 0.902 * pin->fVal;
+            color.y = 0.5f * (1.0f - pin->fVal) + 0.624 * pin->fVal;
+            color.z = 0.5f * (1.0f - pin->fVal) + 0.000 * pin->fVal;
             break;
         case Pin::type::Button:
             if(pin->bVal) {
-                color = {0.902,0.624,0.000,1.0};
+                color = {0.902, 0.624, 0.000, 1.0};
             }
             break;
         case Pin::type::Hat:
             if(pin->hVal != Pin::hat::CENTERED) {
-                color = {0.902,0.624,0.000,1.0};
+                color = {0.902, 0.624, 0.000, 1.0};
             }
             break;
     }
@@ -88,7 +88,6 @@ void ControllerGraph::UpdatePinMapping(Node *node)
     if(node->newOut) {
         pins[node->newOut->id.AsPointer()] = &*node->newOut;
     }
-
 }
 
 void ControllerGraph::UpdatePinMappings()
