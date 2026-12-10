@@ -133,6 +133,7 @@ set(common_src
     Input/Joystick.cpp
     Input/NodeCustomActionGroup.cpp
     Input/NodeDLatch.cpp
+    Input/NodeInvert.cpp
 # Utils
 	Log.cpp
 	Memstat.cpp

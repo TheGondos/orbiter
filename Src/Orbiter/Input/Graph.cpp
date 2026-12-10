@@ -15,6 +15,7 @@
 #include "NodeHUDCtl.h"
 #include "NodeCustomActionGroup.h"
 #include "NodeDLatch.h"
+#include "NodeInvert.h"
 #include "Joystick.h"
 #include <set>
 #include <algorithm>
@@ -852,4 +853,5 @@ void ControllerGraph::GlobalInit()
     nodeFactory.Register<NodeHUDCtl>();
     nodeFactory.Register<NodeCustomActionGroup>();
     nodeFactory.Register<NodeDLatch>();
+    nodeFactory.Register<NodeInvert>();
 }
