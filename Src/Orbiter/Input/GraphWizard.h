@@ -258,12 +258,6 @@ public:
     void ResetDetectors(const std::vector<std::unique_ptr<Node>> &nodes) {
         detector.Reset(nodes);
     }
-    struct ActionName {
-        std::string displayname;
-        std::string internalname;
-        Pin::type type;
-    };
-    std::map<std::string, std::vector<ActionName>> actionsMap;
 
     WizardConfig wcfg;
     void DrawModifier(WizardConfig::Modifier value, ImVec2 min, ImVec2 max);

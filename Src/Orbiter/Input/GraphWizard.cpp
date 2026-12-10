@@ -936,6 +936,7 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
         if (wcfg.actions.empty() || !isEmptyAction(wcfg.actions.back()))
             wcfg.actions.emplace_back();
 
+        auto &actionsMap = graph->GetActionsMap();
         for (size_t i = 0; i < wcfg.actions.size(); ) {
             auto &binding = wcfg.actions[i];
 

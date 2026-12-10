@@ -111,4 +111,12 @@ public:
         return dynamic_cast<T *>(node);
     }
 
+    struct ActionName {
+        std::string displayname;
+        std::string internalname;
+        Pin::type type;
+    };
+    std::map<std::string, std::vector<ActionName>> actionsMap;
+    std::map<std::string, std::vector<ActionName>> &GetActionsMap() { return actionsMap; }
+    void UpdateActionsMap();
 };

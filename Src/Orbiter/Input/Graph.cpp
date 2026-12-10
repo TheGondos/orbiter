@@ -101,11 +101,6 @@ void ControllerGraph::UpdatePinMappings()
 void ControllerGraph::AddNode(std::unique_ptr<Node> node) {
     assert(node->initialized);
     UpdatePinMapping(node.get());
-    if(node->IsAction()) {
-        for(auto &i: node->inputs) {
-            wizard.actionsMap[node->GetTypeName()].push_back({i.displayname, i.name, i.ptype});
-        }
-    }
     nodes.emplace_back(std::move(node));
     dirty = true;
 }
@@ -137,6 +132,18 @@ void ControllerGraph::DeleteNode(Node *node) {
 
     dirty = true;
 }
+
+void ControllerGraph::UpdateActionsMap() {
+    actionsMap.clear();
+    for(auto &node: nodes) {
+        if(node->IsAction()) {
+            for(auto &i: node->inputs) {
+                actionsMap[node->GetTypeName()].push_back({i.displayname, i.name, i.ptype});
+            }
+        }
+    }
+}
+
 
 // TODO: profile this thing when we have more nodes to play with
 bool ControllerGraph::CanLink(const Pin *a, const Pin *b) const {
@@ -665,6 +672,8 @@ void ControllerGraph::CreateActionNodes()
             AddNode(std::unique_ptr<Node>(node));
         }
     }
+
+    UpdateActionsMap();
 }
 
 NodeCustomActionGroup *ControllerGraph::CreateCustomActionGroup(const char *stablename, const char *name, ActionDesc *desc)
@@ -682,6 +691,8 @@ NodeCustomActionGroup *ControllerGraph::CreateCustomActionGroup(const char *stab
     node->stablename = stablename;
     NodeCustomActionGroup *ret = node.get();
     AddNode(std::move(node));
+
+    UpdateActionsMap();
 
     return ret;
 }
