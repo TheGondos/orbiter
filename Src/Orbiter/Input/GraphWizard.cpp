@@ -1565,6 +1565,14 @@ struct PairHash {
     }
 };
 
+template <typename... T>
+bool IsNodeType(Node *node)
+{
+    return ((dynamic_cast<T *>(node) != nullptr) || ...);
+}
+
+// For simplicity we create every possible node upfront and
+// clean up the ones that are not necessary at the end
 void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
 {
     graph->Reset();
@@ -1860,6 +1868,58 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
         }
     }
     graph->UpdatePinMapping(kb);
+
+    // Clean up unused Nodes
+    auto IsPinLinkedFrom = [&](ed::PinId id) {
+        return std::any_of(graph->links.begin(), graph->links.end(),
+            [id](const Link& link) {
+                return link.OutputId == id;
+            });
+    };
+
+    bool keepgoing = false;
+    do {
+        keepgoing = false;
+        for(auto &node: graph->nodes) {
+            // Remove filters/latches that don't link to further nodes
+            if(IsNodeType<NodeFilter, NodeDLatch>(node.get())) {
+                if(node->outputs.size() == 0) {
+                    graph->DeleteNode(node.get());
+                    keepgoing = true;
+                    break;
+                }
+            }
+
+            // Remove modifier detectors not linked to further nodes
+            // Since there output nodes always exist we must check if a pin is linked 
+            // to any output pin.
+            if(IsNodeType<NodeSequence, NodeModSelector>(node.get())) {
+                bool nooutputlinks = true;
+                for(auto &output: node->outputs) {
+                    if(IsPinLinkedFrom(output.id)) {
+                        nooutputlinks = false;
+                        break;
+                    }
+                }
+                if(nooutputlinks) {
+                    graph->DeleteNode(node.get());
+                    keepgoing = true;
+                    break;
+                }
+            }
+
+            // Delete keybind Node if no keybinds defined
+            if(IsNodeType<NodeKeyBinds>(node.get())) {
+                if(node->inputs.size() == 0) {
+                    graph->DeleteNode(node.get());
+                    keepgoing = true;
+                    break;
+                }
+            }
+        }
+    } while(keepgoing);
+
+    graph->UpdatePinMappings();
 
     graph->dirty = true;
     graph->TopologicalSort();

@@ -91,6 +91,14 @@ void ControllerGraph::UpdatePinMapping(Node *node)
 
 }
 
+void ControllerGraph::UpdatePinMappings()
+{
+    pins.clear();
+    for(auto &node: nodes) {
+        UpdatePinMapping(node.get());
+    }
+}
+
 void ControllerGraph::AddNode(std::unique_ptr<Node> node) {
     assert(node->initialized);
     UpdatePinMapping(node.get());

@@ -77,6 +77,7 @@ public:
     void DeleteNode(Node *node);
     bool NodeHasRoom(ImVec2 pos, ImVec2 size);
     void UpdatePinMapping(Node *node);
+    void UpdatePinMappings();
     Pin *PinFromId(ed::PinId id) {
         auto it = pins.find(id.AsPointer());
         if(it == pins.end()) return NULL;
