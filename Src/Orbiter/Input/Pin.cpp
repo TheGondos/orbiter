@@ -131,7 +131,7 @@ ImColor GetIconColor(enum Pin::type type)
     return colBtn;
 };
 
-void Pin::DrawIcon()
+void Pin::DrawIcon() const
 {
     ImColor color = GetIconColor(ptype);
     if(newPin) {

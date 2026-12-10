@@ -75,15 +75,15 @@ public:
     void DrawEditor();
     void AddNode(std::unique_ptr<Node> node);
     void DeleteNode(Node *node);
-    bool NodeHasRoom(ImVec2 pos, ImVec2 size);
+    bool NodeHasRoom(ImVec2 pos, ImVec2 size) const;
     void UpdatePinMapping(Node *node);
     void UpdatePinMappings();
-    Pin *PinFromId(ed::PinId id) {
+    Pin *PinFromId(ed::PinId id) const {
         auto it = pins.find(id.AsPointer());
         if(it == pins.end()) return NULL;
         return it->second;
     }
-    bool CanLink(const Pin *a, const Pin *b);
+    bool CanLink(const Pin *a, const Pin *b) const;
     void LinkPins(const Pin *to, const Pin *from) {
         assert(to->pkind == Pin::kind::Input);
         assert(from->pkind == Pin::kind::Output);
@@ -98,9 +98,9 @@ public:
     void GetJoystickCtrl(float ctrl[15]);
     static inline NodeFactory nodeFactory;
     static void GlobalInit();
-    bool HasActionNode(const std::string &type);
-    Node *GetActionNode(const std::string &type);
-    Node *GetNodeFromId(int id);
+    bool HasActionNode(const std::string &type) const;
+    Node *GetActionNode(const std::string &type) const;
+    Node *GetNodeFromId(int id) const;
     void CreateActionNodes();
     NodeCustomActionGroup *CreateCustomActionGroup(const char *stablename, const char *name, ActionDesc *desc);
     template <typename T>

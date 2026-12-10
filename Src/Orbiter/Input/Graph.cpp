@@ -140,7 +140,7 @@ void ControllerGraph::DeleteNode(Node *node) {
 }
 
 // TODO: profile this thing when we have more nodes to play with
-bool ControllerGraph::CanLink(const Pin *a, const Pin *b) {
+bool ControllerGraph::CanLink(const Pin *a, const Pin *b) const {
     const Pin *in = a;
     const Pin *out = b;
 
@@ -214,7 +214,7 @@ bool ControllerGraph::CanLink(const Pin *a, const Pin *b) {
     return true;
 }
 
-bool ControllerGraph::NodeHasRoom(ImVec2 pos, ImVec2 size)
+bool ControllerGraph::NodeHasRoom(ImVec2 pos, ImVec2 size) const
 {
     const float spacing = 10.0f;
     for(auto &node: nodes) {
@@ -623,7 +623,8 @@ void ControllerGraph::DetachJoystick(Joystick *js)
     }
 }
 
-bool ControllerGraph::HasActionNode(const std::string &type) {
+bool ControllerGraph::HasActionNode(const std::string &type) const
+{
     for(auto &n: nodes) {
         if(type == n->GetTypeName()) {
             return true;
@@ -632,7 +633,7 @@ bool ControllerGraph::HasActionNode(const std::string &type) {
     return false;
 }
 
-Node *ControllerGraph::GetActionNode(const std::string &type)
+Node *ControllerGraph::GetActionNode(const std::string &type) const
 {
     for(auto &n: nodes) {
         if(type == n->GetTypeName()) {
@@ -643,7 +644,7 @@ Node *ControllerGraph::GetActionNode(const std::string &type)
     return NULL;
 }
 
-Node *ControllerGraph::GetNodeFromId(int id)
+Node *ControllerGraph::GetNodeFromId(int id) const
 {
     for(auto &n: nodes) {
         if(id == n->id) {

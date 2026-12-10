@@ -923,6 +923,17 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
 
         ImGui::TableHeadersRow();
 
+        auto isEmptyAction = [](const WizardConfig::ActionBinding& action) {
+            return action.nodeType.empty()
+                && action.pinName.empty()
+                && !action.input.IsAssigned()
+                && action.modifier == WizardConfig::Modifier::None
+                && !action.hold;
+        };
+        // Make sure the last line is always empty so that the user can add new entries
+        if (wcfg.actions.empty() || !isEmptyAction(wcfg.actions.back()))
+            wcfg.actions.emplace_back();
+
         for (size_t i = 0; i < wcfg.actions.size(); ) {
             auto &binding = wcfg.actions[i];
             bool remove = false;
@@ -1056,7 +1067,9 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
             // Hold
             ImGui::TableSetColumnIndex(4);
 
+            ImGui::BeginDisabled(binding.modifier == WizardConfig::Modifier::Any);
             ImGui::Checkbox("##Hold", &binding.hold);
+            ImGui::EndDisabled();
 
             ImGui::TableSetColumnIndex(5);
 
@@ -1089,14 +1102,23 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
 
         ImGui::EndTable();
     }
-    if (ImGui::Button("New mapping"))
-        wcfg.actions.emplace_back();
-
-
 
     // ---------------------------------------------------------
     // Key bindings
     // ---------------------------------------------------------
+
+        auto isEmptyKeybind = [](const WizardConfig::KeyBinding& kb) {
+            return kb.bind.key == 0
+                && !kb.bind.alt
+                && !kb.bind.shift
+                && !kb.bind.ctrl
+                && !kb.input.IsAssigned()
+                && kb.modifier == WizardConfig::Modifier::None
+                && !kb.hold;
+        };
+        // Make sure the last line is always empty so that the user can add new entries
+        if (wcfg.keybinds.empty() || !isEmptyKeybind(wcfg.keybinds.back()))
+            wcfg.keybinds.emplace_back();
 
     ImGui::SeparatorText("Key bindings");
 
@@ -1182,7 +1204,9 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
             // Hold
             ImGui::TableSetColumnIndex(3);
 
+            ImGui::BeginDisabled(keybind.modifier == WizardConfig::Modifier::Any);
             ImGui::Checkbox("##Hold", &keybind.hold);
+            ImGui::EndDisabled();
 
             ImGui::TableSetColumnIndex(4);
 
@@ -1210,9 +1234,6 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
 
         ImGui::EndTable();
     }
-    if (ImGui::Button("New key"))
-        wcfg.keybinds.emplace_back();
-
 
     ImGui::PopStyleVar(1);
 }
@@ -1802,7 +1823,7 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
                 break;
             case WizardConfig::Modifier::Mod12:
                 filter = mod12filter;
-                latch = mod2latch;
+                latch = mod12latch;
                 break;
             case WizardConfig::Modifier::Mod1then2:
                 filter = mod1then2filter;
@@ -1813,7 +1834,7 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
                 latch = mod2then1latch;
                 break;
             case WizardConfig::Modifier::Any:
-                // Cannot hold Any modifiers, return directly from here
+                // Ignore hold with Any modifier since it wouldn't do anything
                 return GetInputAssignmentPin(ia);
                 break;
             default: assert(0);

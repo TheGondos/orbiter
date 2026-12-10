@@ -53,7 +53,7 @@ public:
     bool operator==(const Pin &other);
     void ReadInputs();
     void Draw(std::function<bool(const Pin *)> filter);
-    void DrawIcon();
+    void DrawIcon() const;
     std::function<void(Pin *)> cbContextMenu;
 
     ed::PinId id;

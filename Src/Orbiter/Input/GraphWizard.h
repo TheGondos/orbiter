@@ -141,10 +141,10 @@ public:
         return std::get<T>(assignment);
     }
 
-    bool IsAssigned() { return !std::holds_alternative<None>(assignment); }
-    bool IsButton() { return std::holds_alternative<ButtonAssignment>(assignment); }
-    bool IsAxis() { return std::holds_alternative<AxisAssignment>(assignment); }
-    bool IsHat() { return std::holds_alternative<HatAssignment>(assignment); }
+    bool IsAssigned() const { return !std::holds_alternative<None>(assignment); }
+    bool IsButton() const { return std::holds_alternative<ButtonAssignment>(assignment); }
+    bool IsAxis() const { return std::holds_alternative<AxisAssignment>(assignment); }
+    bool IsHat() const { return std::holds_alternative<HatAssignment>(assignment); }
 
     const char *GetControllerName() {
         return std::visit(overloaded{

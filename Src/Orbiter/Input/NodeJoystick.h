@@ -16,12 +16,12 @@ public:
     ~NodeJoystick();
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
-    bool IsConnected();
-    bool IsAttached();
+    bool IsConnected() const;
+    bool IsAttached() const;
+    bool CanAttach(Joystick *js) const;
     void Attach(Joystick *id);
     void Detach();
     Joystick *GetJoystick() const { return js; }
-    bool CanAttach(Joystick *js);
     void ToJSON(crude_json::value &out) override;
     void InitFromJoystick(Joystick *, int id);
     Pin *PinFromAxis(int axis);

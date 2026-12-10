@@ -292,12 +292,12 @@ void NodeJoystick::UpdateOutputs(bool dryrun)
     }
 }
 
-bool NodeJoystick::IsConnected()
+bool NodeJoystick::IsConnected() const
 {
     return js && js->IsConnected();
 }
 
-bool NodeJoystick::IsAttached()
+bool NodeJoystick::IsAttached() const
 {
     return js != NULL;
 }
@@ -333,7 +333,7 @@ void NodeJoystick::Attach(Joystick *joy)
     name = js->name;
 }
 
-bool NodeJoystick::CanAttach(Joystick *js) {
+bool NodeJoystick::CanAttach(Joystick *js) const {
     if(js->guid != guid) return false;
 
     // Check that the attached joystick has the same mapping
