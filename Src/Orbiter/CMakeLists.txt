@@ -111,29 +111,6 @@ set(common_src
 # Graphics utils
 	D3d7util.cpp
 	D3dmath.cpp
-    Input/Controller.cpp
-    Input/Icon.cpp
-    Input/Pin.cpp
-    Input/Graph.cpp
-    Input/GraphWizard.cpp
-    Input/GraphWizardIndicators.cpp
-    Input/Node.cpp
-    Input/NodeJoystick.cpp
-    Input/NodeLegacyControls.cpp
-    Input/NodeCamera.cpp
-    Input/NodeFilter.cpp
-    Input/NodeKeyBinds.cpp
-    Input/NodeRCSPrograms.cpp
-    Input/NodeModSelector.cpp
-    Input/NodeTimeAccel.cpp
-    Input/NodeRCSMode.cpp
-    Input/NodeHat2Buttons.cpp
-    Input/NodeSequence.cpp
-    Input/NodeHUDCtl.cpp
-    Input/Joystick.cpp
-    Input/NodeCustomActionGroup.cpp
-    Input/NodeDLatch.cpp
-    Input/NodeInvert.cpp
 # Utils
 	Log.cpp
 	Memstat.cpp
@@ -177,6 +154,8 @@ set(Orbiter_depends
 
 # Orbiter executable (graphics server version)
 add_executable(Orbiter ${common_src})
+
+add_subdirectory(Input)
 
 set_target_properties(Orbiter
 	PROPERTIES

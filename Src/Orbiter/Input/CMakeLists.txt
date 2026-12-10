@@ -1,0 +1,25 @@
+target_sources(Orbiter PRIVATE
+    Controller.cpp
+    Graph.cpp
+    GraphWizard.cpp
+    GraphWizardIndicators.cpp
+    Icon.cpp
+    Joystick.cpp
+    Node.cpp
+    NodeCamera.cpp
+    NodeCustomActionGroup.cpp
+    NodeDLatch.cpp
+    NodeFilter.cpp
+    NodeHat2Buttons.cpp
+    NodeHUDCtl.cpp
+    NodeInvert.cpp
+    NodeJoystick.cpp
+    NodeKeyBinds.cpp
+    NodeLegacyControls.cpp
+    NodeModSelector.cpp
+    NodeRCSMode.cpp
+    NodeRCSPrograms.cpp
+    NodeSequence.cpp
+    NodeTimeAccel.cpp
+    Pin.cpp
+)
