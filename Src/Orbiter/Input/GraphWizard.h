@@ -231,6 +231,7 @@ public:
         std::string pinName;
         Modifier modifier;
         InputAssignment input;
+        bool hold = false;
     };
     std::vector<ActionBinding> actions;
 
@@ -238,6 +239,7 @@ public:
         Modifier modifier;
         InputAssignment input;
         NodeKeyBinds::KeyBind bind;
+        bool hold = false;
     };
 
     std::vector<KeyBinding> keybinds;

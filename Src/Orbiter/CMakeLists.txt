@@ -132,6 +132,7 @@ set(common_src
     Input/NodeHUDCtl.cpp
     Input/Joystick.cpp
     Input/NodeCustomActionGroup.cpp
+    Input/NodeDLatch.cpp
 # Utils
 	Log.cpp
 	Memstat.cpp

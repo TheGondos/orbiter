@@ -9,6 +9,7 @@
 #include "NodeLegacyControls.h"
 #include "NodeModSelector.h"
 #include "NodeFilter.h"
+#include "NodeDLatch.h"
 #include "NodeSequence.h"
 #include "IconsFontAwesome6.h"
 #include "Keymap.h"
@@ -19,6 +20,13 @@
 #include "implot.h"
 #include <array>
 #include <optional>
+
+#define DETECT_TIME_MS 250
+#define DETECT_RANGE 10000
+#define CONFIGURE_PITCH 0
+#define CONFIGURE_BANK 1
+#define CONFIGURE_YAW 2
+#define CONFIGURE_ENGINE 3
 
 extern TimeData td;
 extern Orbiter *g_pOrbiter;
@@ -98,9 +106,6 @@ bool ButtonAssignment::FromJSON(crude_json::value &in, std::function<Node *(int)
     }
 }
 
-
-
-
 void WizardConfig::ToJSON(crude_json::value &out) {
     // Save modifiers configuration
 
@@ -136,6 +141,7 @@ void WizardConfig::ToJSON(crude_json::value &out) {
         tmp["nodeType"] = action.nodeType;
         tmp["pinName"] = action.pinName;
         tmp["modifier"] = std::to_string((int)action.modifier);
+        tmp["hold"] = action.hold;
 
         if (action.input.IsAssigned()) {
             crude_json::value input;
@@ -159,6 +165,7 @@ void WizardConfig::ToJSON(crude_json::value &out) {
         tmp["alt"] = keybind.bind.alt;
         tmp["shift"] = keybind.bind.shift;
         tmp["modifier"] = std::to_string((int)keybind.modifier);
+        tmp["hold"] = keybind.hold;
 
         if (keybind.input.IsAssigned()) {
             crude_json::value input;
@@ -183,6 +190,7 @@ bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> no
             action.nodeType = entry["nodeType"].get<std::string>();
             action.pinName = entry["pinName"].get<std::string>();
             action.modifier = (Modifier)std::stoi(entry["modifier"].get<std::string>());
+            action.hold = entry["hold"].get<bool>();
 
             if (entry.contains("input")) {
                 InputAssignment tmp;
@@ -237,6 +245,7 @@ bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> no
             kb.bind.alt = entry["alt"].get<bool>();
             kb.bind.shift = entry["shift"].get<bool>();
             kb.modifier = (Modifier)std::stoi(entry["modifier"].get<std::string>());
+            kb.hold = entry["hold"].get<bool>();
 
             if (entry.contains("input")) {
                 InputAssignment tmp;
@@ -251,13 +260,6 @@ bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> no
 
     return true;
 }
-
-#define DETECT_TIME_MS 250
-#define DETECT_RANGE 10000
-#define CONFIGURE_PITCH 0
-#define CONFIGURE_BANK 1
-#define CONFIGURE_YAW 2
-#define CONFIGURE_ENGINE 3
 
 void InputDetector::AxisCandidate::Update(NodeJoystick *js, int best, int ax) {
     if(found) return; // we already made our bed
@@ -280,7 +282,6 @@ void InputDetector::AxisCandidate::Update(NodeJoystick *js, int best, int ax) {
         }
     }
 }
-
 
 void InputDetector::Reset(const std::vector<std::unique_ptr<Node>> &n) {
     axisRanges.clear();
@@ -906,7 +907,7 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
 
     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, 0.0f));
 
-    if (ImGui::BeginTable("ActionsTable", 6,
+    if (ImGui::BeginTable("ActionsTable", 7,
         ImGuiTableFlags_Resizable |
         ImGuiTableFlags_RowBg |
         ImGuiTableFlags_BordersOuter |
@@ -916,6 +917,7 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
         ImGui::TableSetupColumn("Action group", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Button", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+        ImGui::TableSetupColumn("Hold", ImGuiTableColumnFlags_WidthFixed, 20.f);
         ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Delete", ImGuiTableColumnFlags_WidthFixed, 30.0f);
 
@@ -1051,7 +1053,12 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
                     break;
             }
 
+            // Hold
             ImGui::TableSetColumnIndex(4);
+
+            ImGui::Checkbox("##Hold", &binding.hold);
+
+            ImGui::TableSetColumnIndex(5);
 
             ImGui::TextUnformatted(binding.input.GetControllerName());
 
@@ -1060,7 +1067,7 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
             // Remove row
             // -------------------------------------------------
 
-            ImGui::TableSetColumnIndex(5);
+            ImGui::TableSetColumnIndex(6);
 
             if (ImGui::SmallButton(ICON_FA_TRASH_CAN))
                 remove = true;
@@ -1093,7 +1100,7 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
 
     ImGui::SeparatorText("Key bindings");
 
-    if (ImGui::BeginTable("KeyBindsTable", 5,
+    if (ImGui::BeginTable("KeyBindsTable", 6,
         ImGuiTableFlags_Resizable |
         ImGuiTableFlags_RowBg |
         ImGuiTableFlags_BordersOuter |
@@ -1102,6 +1109,7 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
         ImGui::TableSetupColumn("Modifier", ImGuiTableColumnFlags_WidthFixed, 110.0f);
         ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Button", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+        ImGui::TableSetupColumn("Hold", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Delete", ImGuiTableColumnFlags_WidthFixed, 30.0f);
 
@@ -1171,7 +1179,12 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
 
             AssignButton("##Button", keybind.input);
 
+            // Hold
             ImGui::TableSetColumnIndex(3);
+
+            ImGui::Checkbox("##Hold", &keybind.hold);
+
+            ImGui::TableSetColumnIndex(4);
 
             ImGui::TextUnformatted(keybind.input.GetControllerName());
 
@@ -1180,7 +1193,7 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
             // Remove row
             // -------------------------------------------------
 
-            ImGui::TableSetColumnIndex(4);
+            ImGui::TableSetColumnIndex(5);
             bool remove = false;
             if (ImGui::SmallButton(ICON_FA_TRASH_CAN))
                 remove = true;
@@ -1284,6 +1297,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
                     binding.pinName = pinName;
                     binding.modifier = WizardConfig::Modifier::Any;
                     binding.input = *detected;
+                    binding.hold = false;
                     wcfg.actions.emplace_back(binding);
                 } else {
                     *ia = *detected;
@@ -1371,6 +1385,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
                         binding.pinName = altPinName;
                         binding.modifier = WizardConfig::Modifier::Any;
                         binding.input = *detected;
+                        binding.hold = false;
                         wcfg.actions.emplace_back(binding);
                     } else {
                         *iaAltBtn = *detected;
@@ -1397,6 +1412,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
                     binding.pinName = hatPinName;
                     binding.modifier = WizardConfig::Modifier::Any;
                     binding.input = *detected;
+                    binding.hold = false;
                     wcfg.actions.emplace_back(binding);
                 } else {
                     *iaHat = *detected;
@@ -1718,38 +1734,83 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
     src = seq->GetOutputPinFromName("oMod2then1");
     graph->LinkPins(dst, src);
 
+
+    // Create filter nodes for each modifier arrangement
+    // Any bindings are linked directly from the controller to the action pin
+    NodeDLatch *mod1latch  = graph->AddDefaultNode<NodeDLatch>();
+    NodeDLatch *mod2latch  = graph->AddDefaultNode<NodeDLatch>();
+    NodeDLatch *mod12latch = graph->AddDefaultNode<NodeDLatch>();
+    NodeDLatch *nonelatch  = graph->AddDefaultNode<NodeDLatch>();
+    NodeDLatch *mod1then2latch = graph->AddDefaultNode<NodeDLatch>();
+    NodeDLatch *mod2then1latch = graph->AddDefaultNode<NodeDLatch>();
+
+    // Link decoder to the latches
+    dst = nonelatch->GetInputPinFromName("enable");
+    src = sel->GetOutputPinFromName("oNone");
+    graph->LinkPins(dst, src);
+
+    dst = mod1latch->GetInputPinFromName("enable");
+    src = sel->GetOutputPinFromName("oMod1");
+    graph->LinkPins(dst, src);
+
+    dst = mod2latch->GetInputPinFromName("enable");
+    src = sel->GetOutputPinFromName("oMod2");
+    graph->LinkPins(dst, src);
+
+    dst = mod12latch->GetInputPinFromName("enable");
+    src = sel->GetOutputPinFromName("oMod12");
+    graph->LinkPins(dst, src);
+
+    dst = mod1then2latch->GetInputPinFromName("enable");
+    src = seq->GetOutputPinFromName("oMod1then2");
+    graph->LinkPins(dst, src);
+
+    dst = mod2then1latch->GetInputPinFromName("enable");
+    src = seq->GetOutputPinFromName("oMod2then1");
+    graph->LinkPins(dst, src);
+
+
+
     // From a modifier and input assignment, return the pin that provides the value
     // It will either return the joystick output pin or
     // link the joystick output to a filtering node and return the filtered pin
-    auto GetFilteredPinSrc = [&](WizardConfig::Modifier modifier, InputAssignment &ia) -> Pin * {
+    auto GetFilteredPinSrc = [&](WizardConfig::Modifier modifier, bool hold, InputAssignment &ia) -> Pin * {
         if(!ia.IsAssigned()) return NULL;
 
         NodeFilter *filter = NULL;
+        NodeDLatch *latch = NULL;
         switch(modifier) {
             case WizardConfig::Modifier::None:
                 filter = nonefilter;
+                latch = nonelatch;
                 break;
             case WizardConfig::Modifier::Mod1:
                 filter = mod1filter;
+                latch = mod1latch;
                 break;
             case WizardConfig::Modifier::Mod2:
                 filter = mod2filter;
+                latch = mod2latch;
                 break;
             case WizardConfig::Modifier::Mod12:
                 filter = mod12filter;
+                latch = mod2latch;
                 break;
             case WizardConfig::Modifier::Mod1then2:
                 filter = mod1then2filter;
+                latch = mod1then2latch;
                 break;
             case WizardConfig::Modifier::Mod2then1:
                 filter = mod2then1filter;
+                latch = mod2then1latch;
                 break;
             case WizardConfig::Modifier::Any:
+                // Cannot hold Any modifiers, return directly from here
                 return GetInputAssignmentPin(ia);
                 break;
             default: assert(0);
         }
-
+        
         Pin::type ptype = Pin::type::Button;
         if(ia.IsAxis()) ptype = Pin::type::Axis;
         if(ia.IsHat()) ptype = Pin::type::Hat;
@@ -1761,13 +1822,22 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
         Pin *joyout = GetInputAssignmentPin(ia);
         graph->LinkPins(in, joyout);
 
+        // Route through DLatch node for hold buttons
+        if(hold) {
+            latch->CreateNewInput(ptype);
+            graph->UpdatePinMapping(latch);
+   
+            graph->LinkPins(&latch->inputs.back(), out);
+            out = &latch->outputs.back();
+        }
+
         return out;
     };
 
     for(auto &action: wcfg.actions) {
         if(action.nodeType.empty() || action.pinName.empty()) continue;
 
-        Pin *src = GetFilteredPinSrc(action.modifier, action.input);
+        Pin *src = GetFilteredPinSrc(action.modifier, action.hold, action.input);
         if(src) {
             Node *node = graph->GetActionNode(action.nodeType);
             node->enabled = true;
@@ -1782,7 +1852,7 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
     for(auto &keybind: wcfg.keybinds) {
         if(keybind.bind.key == 0) continue;
 
-        Pin *src = GetFilteredPinSrc(keybind.modifier, keybind.input);
+        Pin *src = GetFilteredPinSrc(keybind.modifier, keybind.hold, keybind.input);
         if(src) {
             kb->enabled = true;
             Pin *dst = kb->CreateNewKeyBinding(keybind.bind);

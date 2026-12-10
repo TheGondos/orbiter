@@ -61,9 +61,11 @@ void NodeCustomActionGroup::ReconcileDesc(ActionDesc *desc)
 }
 
 void NodeCustomActionGroup::SetAction(CbAction cbAction, void *context) {
-    // Send 0 values / button released events to prevent stuck controls after switching focus or joystick disconnection
+    // Send 0 values / button released events to prevent stuck controls after switching focus
     if(cbAction != vesselAction)
         DisableOutputs();
+
+    grayed = cbAction == NULL;
 
     vesselAction = cbAction;
     vesselContext = context;
