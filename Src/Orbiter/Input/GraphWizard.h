@@ -266,7 +266,12 @@ public:
     std::map<std::string, std::vector<ActionName>> actionsMap;
 
     WizardConfig wcfg;
+    void DrawModifier(WizardConfig::Modifier value, ImVec2 min, ImVec2 max);
+    void ModifierCombo(WizardConfig::Modifier &modifier);
     bool DrawWizard(ControllerGraph *graph); // returns true on apply
+    void DrawModifierList();
+    void DrawActionMappings(ControllerGraph *graph);
+    void DrawKeyBindings(ControllerGraph *graph);
     void DrawWizardActions(ControllerGraph *graph);
     void CreateGraphFromWizard(ControllerGraph *graph);
     bool AssignButton(const char *str_id, InputAssignment &assignment);

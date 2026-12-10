@@ -1,12 +1,13 @@
 #include "NodeHat2Buttons.h"
+#include "IconsFontAwesome6.h"
 
 void NodeHat2Buttons::RegisterPins()
 {
     RegisterPin("Hat", in);
-    RegisterPin("Up", up);
-    RegisterPin("Down", down);
-    RegisterPin("Left", left);
-    RegisterPin("Right", right);
+    RegisterPin(ICON_FA_ARROW_UP, up);
+    RegisterPin(ICON_FA_ARROW_DOWN, down);
+    RegisterPin(ICON_FA_ARROW_LEFT, left);
+    RegisterPin(ICON_FA_ARROW_RIGHT, right);
 }
 
 Pin *NodeHat2Buttons::GetPinUp()

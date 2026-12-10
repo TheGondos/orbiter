@@ -10,6 +10,7 @@
 #include "NodeModSelector.h"
 #include "NodeFilter.h"
 #include "NodeDLatch.h"
+#include "NodeHat2Buttons.h"
 #include "NodeSequence.h"
 #include "IconsFontAwesome6.h"
 #include "Keymap.h"
@@ -629,7 +630,7 @@ static bool TableCombo(const char* id, const char* preview)
     return ImGui::BeginCombo(id, preview, ImGuiComboFlags_NoArrowButton);
 }
 
-static float drawStripedBox(
+static float DrawStripedBox(
     ImDrawList* dl,
     ImVec2 p,
     float height,
@@ -729,126 +730,41 @@ static float drawStripedBox(
     return width;
 }
 
-void GraphWizard::DrawWizardActions(ControllerGraph *graph)
-{
-    // ---------------------------------------------------------
-    // Modifiers
-    // ---------------------------------------------------------
 
-    ImGui::SeparatorText("Modifiers");
+static float DrawBox(ImDrawList* dl, ImVec2 p, float height, const ImVec4& color, const char* text) {
+    constexpr float paddingX = 5.0f;
 
-    if (ImGui::BeginTable("ModifiersTable", 3,
-        ImGuiTableFlags_Resizable |
-        ImGuiTableFlags_RowBg |
-        ImGuiTableFlags_BordersOuter |
-        ImGuiTableFlags_BordersV |
-        ImGuiTableFlags_NoBordersInBody))
-    {
-        ImGui::TableSetupColumn("Modifier", ImGuiTableColumnFlags_WidthFixed, 100.0f);
-        ImGui::TableSetupColumn("Button", ImGuiTableColumnFlags_WidthFixed, 100.0f);
-        ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthStretch);
+    ImVec2 textSize = ImGui::CalcTextSize(text);
+    float width = textSize.x + paddingX * 2.0f;
 
-        ImGui::TableHeadersRow();
+    ImVec2 max(p.x + width, p.y + height);
 
-        int id = 0;
+    float rounding = ImGui::GetStyle().FrameRounding;
 
-        for (auto* mod : { &wcfg.mod1, &wcfg.mod2 })
-        {
-            ImGui::PushID(id);
+    dl->AddRectFilled(p, max, ImGui::GetColorU32(color), rounding);
 
-            ImGui::TableNextRow();
+    ImVec2 textPos(p.x + (width - textSize.x) * 0.5f, p.y + (height - textSize.y) * 0.5f);
 
-            // Modifier color box
-            ImGui::TableSetColumnIndex(0);
+    dl->AddText(textPos, ImGui::GetColorU32(ImGuiCol_Text), text);
 
-            const char* label = (id == 0) ? "Mod1" : "Mod2";
+    return width;
+};
 
-            constexpr float paddingX = 8.0f;
-            constexpr float paddingY = 4.0f;
+void GraphWizard::DrawModifier(WizardConfig::Modifier value, ImVec2 min, ImVec2 max) {
+    constexpr float paddingX = 5.0f;
 
-            ImVec2 textSize = ImGui::CalcTextSize(label);
+    float size = ImGui::GetTextLineHeight();
+    float gap = 4.0f;
+    float plusWidth = ImGui::CalcTextSize("+").x;
 
-            ImVec2 buttonSize(textSize.x + paddingX * 2.0f, textSize.y + paddingY * 2.0f);
+    float noneWidth = ImGui::CalcTextSize("None").x + paddingX * 2.0f;
+    float mod1Width = ImGui::CalcTextSize("Mod1").x + paddingX * 2.0f;
+    float mod2Width = ImGui::CalcTextSize("Mod2").x + paddingX * 2.0f;
+    float anyWidth  = ImGui::CalcTextSize("Any").x  + paddingX * 2.0f;
 
-            ImGui::ColorButton("##Color", mod->color,
-                ImGuiColorEditFlags_NoTooltip |
-                ImGuiColorEditFlags_NoBorder,
-                buttonSize);
+    float width = 0.0f;
 
-            if (ImGui::IsItemClicked())
-                ImGui::OpenPopup("ColorPicker");
-
-            if (ImGui::BeginPopup("ColorPicker")) {
-                ImGui::ColorPicker3("##Picker", (float*)&mod->color);
-                ImGui::EndPopup();
-            }
-
-            ImVec2 min = ImGui::GetItemRectMin();
-            ImVec2 max = ImGui::GetItemRectMax();
-
-            ImVec2 textPos(
-                min.x + (max.x - min.x - textSize.x) * 0.5f,
-                min.y + (max.y - min.y - textSize.y) * 0.5f
-            );
-
-            ImGui::GetWindowDrawList()->AddText(textPos, ImGui::GetColorU32(ImGuiCol_Text), label);
-
-            // Physical button assignment
-            ImGui::TableSetColumnIndex(1);
-
-            AssignButton("##assign", mod->input);
-
-            // Controller name
-            ImGui::TableSetColumnIndex(2);
-
-            ImGui::TextUnformatted(mod->input.GetControllerName());
-
-            ImGui::PopID();
-            ++id;
-        }
-
-        ImGui::EndTable();
-    }
-
-    // ---------------------------------------------------------
-    // Actions
-    // ---------------------------------------------------------
-
-    auto drawBox = [](ImDrawList* dl, ImVec2 p, float height,
-                        const ImVec4& color, const char* text) {
-        constexpr float paddingX = 5.0f;
-
-        ImVec2 textSize = ImGui::CalcTextSize(text);
-        float width = textSize.x + paddingX * 2.0f;
-
-        ImVec2 max(p.x + width, p.y + height);
-
-        float rounding = ImGui::GetStyle().FrameRounding;
-
-        dl->AddRectFilled(p, max, ImGui::GetColorU32(color), rounding);
-
-        ImVec2 textPos(p.x + (width - textSize.x) * 0.5f, p.y + (height - textSize.y) * 0.5f);
-
-        dl->AddText(textPos, ImGui::GetColorU32(ImGuiCol_Text), text);
-
-        return width;
-    };
-
-    auto drawModifier = [&](WizardConfig::Modifier value, ImVec2 min, ImVec2 max) {
-        constexpr float paddingX = 5.0f;
-
-        float size = ImGui::GetTextLineHeight();
-        float gap = 4.0f;
-        float plusWidth = ImGui::CalcTextSize("+").x;
-
-        float noneWidth = ImGui::CalcTextSize("None").x + paddingX * 2.0f;
-        float mod1Width = ImGui::CalcTextSize("Mod1").x + paddingX * 2.0f;
-        float mod2Width = ImGui::CalcTextSize("Mod2").x + paddingX * 2.0f;
-        float anyWidth = ImGui::CalcTextSize("Any").x + paddingX * 2.0f;
-
-        float width = 0.0f;
-
-        switch (value) {
+    switch (value) {
         case WizardConfig::Modifier::None:
             width = noneWidth;
             break;
@@ -866,115 +782,172 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
         case WizardConfig::Modifier::Any:
             width = anyWidth;
             break;
+    }
+
+    float x = min.x + (max.x - min.x - width) * 0.5f;
+    float y = min.y + (max.y - min.y - size) * 0.5f;
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+
+    if (value == WizardConfig::Modifier::None) {
+        DrawBox(dl, ImVec2(x, y), size, ImVec4(0, 0, 0, 0), "None");
+    }
+
+    if (value == WizardConfig::Modifier::Mod1 || value == WizardConfig::Modifier::Mod12 || value == WizardConfig::Modifier::Mod1then2 || value == WizardConfig::Modifier::Mod2then1) {
+        float w = DrawBox(dl, ImVec2(x, y), size, wcfg.mod1.color, "Mod1");
+        x += w;
+    }
+
+    if (value == WizardConfig::Modifier::Mod12) {
+        dl->AddText(ImVec2(x + gap, y), ImGui::GetColorU32(ImGuiCol_Text), "+");
+        x += gap + plusWidth + gap;
+    }
+    if (value == WizardConfig::Modifier::Mod1then2) {
+        dl->AddText(ImVec2(x + gap, y), ImGui::GetColorU32(ImGuiCol_Text), ">");
+        x += gap + plusWidth + gap;
+    }
+    if (value == WizardConfig::Modifier::Mod2then1) {
+        dl->AddText(ImVec2(x + gap, y), ImGui::GetColorU32(ImGuiCol_Text), "<");
+        x += gap + plusWidth + gap;
+    }
+
+    if (value == WizardConfig::Modifier::Mod2 || value == WizardConfig::Modifier::Mod12 || value == WizardConfig::Modifier::Mod1then2 || value == WizardConfig::Modifier::Mod2then1) {
+        DrawBox(dl, ImVec2(x, y), size, wcfg.mod2.color, "Mod2");
+    }
+    if (value == WizardConfig::Modifier::Any) {
+        DrawStripedBox(dl, ImVec2(x, y), size, "Any", wcfg.mod1.color, wcfg.mod2.color);
+    }
+}
+
+static void DrawModifier(const char *label, const WizardConfig::ModifierBinding *mod)
+{
+    constexpr float paddingX = 8.0f;
+    constexpr float paddingY = 4.0f;
+
+    ImVec2 textSize = ImGui::CalcTextSize(label);
+
+    ImVec2 buttonSize(textSize.x + paddingX * 2.0f, textSize.y + paddingY * 2.0f);
+
+    ImGui::ColorButton("##Color", mod->color, ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoBorder, buttonSize);
+
+    if (ImGui::IsItemClicked())
+        ImGui::OpenPopup("ColorPicker");
+
+    if (ImGui::BeginPopup("ColorPicker")) {
+        ImGui::ColorPicker3("##Picker", (float*)&mod->color, ImGuiColorEditFlags_PickerHueBar | ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoAlpha);
+        ImGui::EndPopup();
+    }
+
+    ImVec2 min = ImGui::GetItemRectMin();
+    ImVec2 max = ImGui::GetItemRectMax();
+    ImVec2 textPos(
+        min.x + (max.x - min.x - textSize.x) * 0.5f,
+        min.y + (max.y - min.y - textSize.y) * 0.5f
+    );
+
+    ImGui::GetWindowDrawList()->AddText(textPos, ImGui::GetColorU32(ImGuiCol_Text), label);
+}
+
+void GraphWizard::ModifierCombo(WizardConfig::Modifier &modifier)
+{
+    if (TableCombo("##Modifier", " ")) {
+        for (int j = 0; j < 7; ++j) {
+            ImGui::PushID(j);
+
+            if (ImGui::Selectable("##Modifier", modifier == (WizardConfig::Modifier)j, 0, ImVec2(0, ImGui::GetTextLineHeightWithSpacing()))) {
+                modifier = (WizardConfig::Modifier)j;
+            }
+
+            DrawModifier((WizardConfig::Modifier)j, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+
+            if (modifier == (WizardConfig::Modifier)j)
+                ImGui::SetItemDefaultFocus();
+
+            ImGui::PopID();
         }
 
-        float x = min.x + (max.x - min.x - width) * 0.5f;
-        float y = min.y + (max.y - min.y - size) * 0.5f;
+        ImGui::EndCombo();
+    }
 
-        ImDrawList* dl = ImGui::GetWindowDrawList();
+    DrawModifier(modifier, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+}
 
-        if (value == WizardConfig::Modifier::None) {
-            drawBox(dl, ImVec2(x, y), size, ImVec4(0, 0, 0, 0), "None");
+void GraphWizard::DrawModifierList()
+{
+    ImGuiTableFlags tflags = ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter | ImGuiTableFlags_BordersV;
+
+    ImGui::SeparatorText("Action modifiers");
+
+    if (ImGui::BeginTable("ModifiersTable", 3, tflags)) {
+        ImGui::TableSetupColumn("Modifier", ImGuiTableColumnFlags_WidthFixed, 100.0f);
+        ImGui::TableSetupColumn("Button", ImGuiTableColumnFlags_WidthFixed, 100.0f);
+        ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthStretch);
+
+        ImGui::TableHeadersRow();
+
+        int id = 0;
+        for (auto* mod : { &wcfg.mod1, &wcfg.mod2 }) {
+            ImGui::PushID(id);
+
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            ::DrawModifier(id == 0 ? "Mod1" : "Mod2", mod);
+
+            ImGui::TableSetColumnIndex(1);
+            AssignButton("##assign", mod->input);
+
+            ImGui::TableSetColumnIndex(2);
+            ImGui::TextUnformatted(mod->input.GetControllerName());
+
+            ImGui::PopID();
+            ++id;
         }
 
-        if (value == WizardConfig::Modifier::Mod1 || value == WizardConfig::Modifier::Mod12 || value == WizardConfig::Modifier::Mod1then2 || value == WizardConfig::Modifier::Mod2then1) {
-            float w = drawBox(dl, ImVec2(x, y), size, wcfg.mod1.color, "Mod1");
-            x += w;
-        }
+        ImGui::EndTable();
+    }
+}
 
-        if (value == WizardConfig::Modifier::Mod12) {
-            dl->AddText(ImVec2(x + gap, y), ImGui::GetColorU32(ImGuiCol_Text), "+");
-            x += gap + plusWidth + gap;
-        }
-        if (value == WizardConfig::Modifier::Mod1then2) {
-            dl->AddText(ImVec2(x + gap, y), ImGui::GetColorU32(ImGuiCol_Text), ">");
-            x += gap + plusWidth + gap;
-        }
-        if (value == WizardConfig::Modifier::Mod2then1) {
-            dl->AddText(ImVec2(x + gap, y), ImGui::GetColorU32(ImGuiCol_Text), "<");
-            x += gap + plusWidth + gap;
-        }
-
-        if (value == WizardConfig::Modifier::Mod2 || value == WizardConfig::Modifier::Mod12 || value == WizardConfig::Modifier::Mod1then2 || value == WizardConfig::Modifier::Mod2then1) {
-            drawBox(dl, ImVec2(x, y), size, wcfg.mod2.color, "Mod2");
-        }
-        if (value == WizardConfig::Modifier::Any) {
-            drawStripedBox(dl, ImVec2(x, y), size, "Any", wcfg.mod1.color, wcfg.mod2.color);
-        }
+void GraphWizard::DrawActionMappings(ControllerGraph *graph)
+{
+    auto isEmptyAction = [](const WizardConfig::ActionBinding& action) {
+        return action.nodeType.empty()
+            && action.pinName.empty()
+            && !action.input.IsAssigned()
+            && action.modifier == WizardConfig::Modifier::None
+            && !action.hold;
     };
+
+    ImGuiTableFlags tflags = ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter | ImGuiTableFlags_BordersV;
 
     ImGui::SeparatorText("Actions mapping");
 
-    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, 0.0f));
-
-    if (ImGui::BeginTable("ActionsTable", 7,
-        ImGuiTableFlags_Resizable |
-        ImGuiTableFlags_RowBg |
-        ImGuiTableFlags_BordersOuter |
-        ImGuiTableFlags_BordersV))
-    {
+    if (ImGui::BeginTable("ActionsTable", 7, tflags)) {
         ImGui::TableSetupColumn("Modifier", ImGuiTableColumnFlags_WidthFixed, 110.0f);
         ImGui::TableSetupColumn("Action group", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("Button", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+        ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, 110.0f);
         ImGui::TableSetupColumn("Hold", ImGuiTableColumnFlags_WidthFixed, 20.f);
         ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Delete", ImGuiTableColumnFlags_WidthFixed, 30.0f);
 
         ImGui::TableHeadersRow();
 
-        auto isEmptyAction = [](const WizardConfig::ActionBinding& action) {
-            return action.nodeType.empty()
-                && action.pinName.empty()
-                && !action.input.IsAssigned()
-                && action.modifier == WizardConfig::Modifier::None
-                && !action.hold;
-        };
-        // Make sure the last line is always empty so that the user can add new entries
+        // Always keep an "empty" entry at the end of the table
         if (wcfg.actions.empty() || !isEmptyAction(wcfg.actions.back()))
             wcfg.actions.emplace_back();
 
         for (size_t i = 0; i < wcfg.actions.size(); ) {
             auto &binding = wcfg.actions[i];
-            bool remove = false;
 
-            ImGui::PushID(static_cast<int>(i));
+            ImGui::PushID(i);
             ImGui::TableNextRow();
 
-            // -------------------------------------------------
             // Modifier
-            // -------------------------------------------------
-
             ImGui::TableSetColumnIndex(0);
+            ModifierCombo(binding.modifier);
 
-            if (TableCombo("##Modifier", " ")) {
-                for (int j = 0; j < 7; ++j) {
-                    ImGui::PushID(j);
-
-                    if (ImGui::Selectable("##Modifier", binding.modifier == (WizardConfig::Modifier)j, 0,
-                                          ImVec2(0, ImGui::GetTextLineHeightWithSpacing()))) {
-                        binding.modifier = (WizardConfig::Modifier)j;
-                    }
-
-                    drawModifier((WizardConfig::Modifier)j, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-
-                    if (binding.modifier == (WizardConfig::Modifier)j)
-                        ImGui::SetItemDefaultFocus();
-
-                    ImGui::PopID();
-                }
-
-                ImGui::EndCombo();
-            }
-
-            drawModifier(binding.modifier, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-
-            // -------------------------------------------------
             // Action group
-            // -------------------------------------------------
-
             ImGui::TableSetColumnIndex(1);
-
             const auto nodeName = [this, graph](const std::string& type) {
                 return graph->GetActionNode(type)->name.c_str();
             };
@@ -992,42 +965,29 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
                 ImGui::EndCombo();
             }
 
-            // -------------------------------------------------
             // Action
-            // -------------------------------------------------
-
             ImGui::TableSetColumnIndex(2);
+            Pin::type pinType = Pin::type::Any; // Used in the next column
 
             auto groupIt = actionsMap.find(binding.nodeType);
-
-            Pin::type pinType = Pin::type::Any;
             if (groupIt != actionsMap.end()) {
-                auto& groupActions = groupIt->second;
+                auto &groupActions = groupIt->second;
 
-                const auto pinDisplayName = [&](const std::string &internalName) {
-                   for (auto &action : groupActions) {
-                       if(action.internalname == internalName) {
-                           return action.displayname.c_str();
-                       }
-                   }
-                   return internalName.c_str();
-                };
-                // FIXME: merge with pinDisplayName
-                const auto getPinType = [&](const std::string &internalName) {
-                   for (auto &action : groupActions) {
-                       if(action.internalname == internalName) {
-                           return action.type;
-                       }
-                   }
-                   return Pin::type::Any;
-                };
+                // binding uses a stable pinName. Recover the display name
+                // and take that opportunity to get the pin type for the action as well
+                const char *displayname = binding.pinName.c_str();
+                for (auto &action : groupActions) {
+                    if(action.internalname == binding.pinName) {
+                        displayname = action.displayname.c_str();
+                        pinType = action.type;
+                        break;
+                    }
+                }
 
-                const char* actionPreview = binding.pinName.empty() ? "Select action..." : pinDisplayName(binding.pinName);
-                pinType = getPinType(binding.pinName);
+                const char* actionPreview = binding.pinName.empty() ? "Select action..." : displayname;
 
                 if (TableCombo("##Action", actionPreview)) {
                     for (auto &action : groupActions) {
-
                         if (ImGui::Selectable(action.displayname.c_str(), binding.pinName == action.internalname)) {
                             binding.pinName = action.internalname;
                         }
@@ -1044,12 +1004,8 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
                 ImGui::EndDisabled();
             }
 
-            // -------------------------------------------------
-            // Button assignment
-            // -------------------------------------------------
-
+            // Assignment
             ImGui::TableSetColumnIndex(3);
-
             switch(pinType) {
                 case Pin::type::Button:
                 case Pin::type::ButtonPressed:
@@ -1062,72 +1018,55 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
                 case Pin::type::Axis:
                     AssignAxis("##Axis", binding.input);
                     break;
+                case Pin::type::Any:
+                    // Do nothing here, we use Any when no action is selected
+                    break;
             }
 
             // Hold
             ImGui::TableSetColumnIndex(4);
-
             ImGui::BeginDisabled(binding.modifier == WizardConfig::Modifier::Any);
             ImGui::Checkbox("##Hold", &binding.hold);
             ImGui::EndDisabled();
 
+            // Controller name
             ImGui::TableSetColumnIndex(5);
-
             ImGui::TextUnformatted(binding.input.GetControllerName());
 
-
-            // -------------------------------------------------
-            // Remove row
-            // -------------------------------------------------
-
+            // Deletion
             ImGui::TableSetColumnIndex(6);
 
-            if (ImGui::SmallButton(ICON_FA_TRASH_CAN))
-                remove = true;
+            if (ImGui::SmallButton(ICON_FA_TRASH_CAN)) {
+                wcfg.actions.erase(wcfg.actions.begin() + i);
+            } else {
+                i++;
+            }
 
             ImGui::PopID();
-
-            if (remove)
-                wcfg.actions.erase(wcfg.actions.begin() + i);
-            else
-                ++i;
         }
-
-        // -----------------------------------------------------
-        // New entry
-        // -----------------------------------------------------
-
-        ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0);
 
         ImGui::EndTable();
     }
+}
 
-    // ---------------------------------------------------------
-    // Key bindings
-    // ---------------------------------------------------------
+void GraphWizard::DrawKeyBindings(ControllerGraph *graph)
+{
+    ImGuiTableFlags tflags = ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter | ImGuiTableFlags_BordersV;
 
-        auto isEmptyKeybind = [](const WizardConfig::KeyBinding& kb) {
-            return kb.bind.key == 0
-                && !kb.bind.alt
-                && !kb.bind.shift
-                && !kb.bind.ctrl
-                && !kb.input.IsAssigned()
-                && kb.modifier == WizardConfig::Modifier::None
-                && !kb.hold;
-        };
-        // Make sure the last line is always empty so that the user can add new entries
-        if (wcfg.keybinds.empty() || !isEmptyKeybind(wcfg.keybinds.back()))
-            wcfg.keybinds.emplace_back();
+    auto isEmptyKeybind = [](const WizardConfig::KeyBinding& kb) {
+        return kb.bind.key == 0
+            && !kb.bind.alt
+            && !kb.bind.shift
+            && !kb.bind.ctrl
+            && !kb.input.IsAssigned()
+            && kb.modifier == WizardConfig::Modifier::None
+            && !kb.hold;
+    };
 
     ImGui::SeparatorText("Key bindings");
 
-    if (ImGui::BeginTable("KeyBindsTable", 6,
-        ImGuiTableFlags_Resizable |
-        ImGuiTableFlags_RowBg |
-        ImGuiTableFlags_BordersOuter |
-        ImGuiTableFlags_BordersV))
-    {
+    if (ImGui::BeginTable("KeyBindsTable", 6, tflags)) {
+
         ImGui::TableSetupColumn("Modifier", ImGuiTableColumnFlags_WidthFixed, 110.0f);
         ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Button", ImGuiTableColumnFlags_WidthFixed, 110.0f);
@@ -1136,6 +1075,11 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
         ImGui::TableSetupColumn("Delete", ImGuiTableColumnFlags_WidthFixed, 30.0f);
 
         ImGui::TableHeadersRow();
+
+        // Always keep an "empty" entry at the end of the table
+        if (wcfg.keybinds.empty() || !isEmptyKeybind(wcfg.keybinds.back()))
+            wcfg.keybinds.emplace_back();
+
         int id = 0;
         const Keymap &keymap = g_pOrbiter->keymap;
         for (size_t i = 0; i < wcfg.keybinds.size(); ) {
@@ -1143,37 +1087,11 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
             ImGui::PushID(id);
             ImGui::TableNextRow();
 
-            // -------------------------------------------------
             // Modifier
-            // -------------------------------------------------
-
             ImGui::TableSetColumnIndex(0);
+            ModifierCombo(keybind.modifier);
 
-            if (TableCombo("##Modifier", " ")) {
-                for (int j = 0; j < 5; ++j) {
-                    ImGui::PushID(j);
-
-                    if (ImGui::Selectable("##Modifier", keybind.modifier == (WizardConfig::Modifier)j, 0,
-                                          ImVec2(0, ImGui::GetTextLineHeightWithSpacing()))) {
-                        keybind.modifier = (WizardConfig::Modifier)j;
-                    }
-
-                    drawModifier((WizardConfig::Modifier)j, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-
-                    if (keybind.modifier == (WizardConfig::Modifier)j)
-                        ImGui::SetItemDefaultFocus();
-
-                    ImGui::PopID();
-                }
-
-                ImGui::EndCombo();
-            }
-
-            drawModifier(keybind.modifier, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-
-            // -------------------------------------------------
-            // Modifier
-            // -------------------------------------------------
+            // Key
             ImGui::TableSetColumnIndex(1);
             WORD key = (WORD)(keybind.bind.key);
             char buf[32];
@@ -1193,47 +1111,46 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
             ImGui::SameLine();
             ImGui::Checkbox("Shift", &keybind.bind.shift);
 
-
-            // -------------------------------------------------
             // Button
-            // -------------------------------------------------
             ImGui::TableSetColumnIndex(2);
-
             AssignButton("##Button", keybind.input);
 
             // Hold
             ImGui::TableSetColumnIndex(3);
-
             ImGui::BeginDisabled(keybind.modifier == WizardConfig::Modifier::Any);
             ImGui::Checkbox("##Hold", &keybind.hold);
             ImGui::EndDisabled();
 
+            // Controller name
             ImGui::TableSetColumnIndex(4);
-
             ImGui::TextUnformatted(keybind.input.GetControllerName());
 
-
-            // -------------------------------------------------
-            // Remove row
-            // -------------------------------------------------
-
+            // Deletion
             ImGui::TableSetColumnIndex(5);
-            bool remove = false;
-            if (ImGui::SmallButton(ICON_FA_TRASH_CAN))
-                remove = true;
+            if (ImGui::SmallButton(ICON_FA_TRASH_CAN)) {
+                wcfg.keybinds.erase(wcfg.keybinds.begin() + i);
+            } else {
+                ++i;
+            }
 
             ImGui::PopID();
-
-            if (remove)
-                wcfg.keybinds.erase(wcfg.keybinds.begin() + i);
-            else
-                ++i;
 
             ++id;
         }
 
         ImGui::EndTable();
     }
+}
+
+void GraphWizard::DrawWizardActions(ControllerGraph *graph)
+{
+    DrawModifierList();
+    
+    // Make tables compact and combos look like in a sheet editor
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, 0.0f));
+
+    DrawActionMappings(graph);
+    DrawKeyBindings(graph);
 
     ImGui::PopStyleVar(1);
 }
@@ -1262,6 +1179,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             if(ImGui::Button("Invert axis")) {
                 aa.context.flip = !aa.context.flip;
             }
+
             if(axis == CONFIGURE_ENGINE) {
                 ImGui::SameLine();
                 if(ImGui::Checkbox("Rescale axis", &aa.context.rescale)) {
@@ -1277,6 +1195,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
                 ia->Reset();
                 return;
             }
+
             Joystick *joy = jsnode->GetJoystick();
             auto *jstate = joy->GetState();
             auto normalize = [](int v) { return  v < 0 ? v / 32768.0f : v / 32767.0f; };
@@ -1575,8 +1494,6 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
     return applied;
 }
 
-#include "NodeHat2Buttons.h"
-
 struct PairHash {
     template<typename T1, typename T2>
     size_t operator()(const std::pair<T1, T2>& p) const {
@@ -1601,7 +1518,9 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
     NodeLegacyControls *legacy = dynamic_cast<NodeLegacyControls *>(graph->GetActionNode(NodeTraits<NodeLegacyControls>::TypeName));
     legacy->enabled = true;
 
+    // Keep tabs on the Hat2Btn nodes we created because we don't want duplicates
     std::unordered_map<std::pair<NodeJoystick *, int /*hat*/>, NodeHat2Buttons *, PairHash> hat2btns;
+
     // From an input assignment, return the Pin that provides the button signal
     // If it's a normal button, directly return the NodeJoystick pin
     // If it's a hat direction, create the Hat2Buttons node and link it to the NodeJoystick if required
