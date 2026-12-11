@@ -909,14 +909,6 @@ void GraphWizard::DrawModifierList()
 
 void GraphWizard::DrawActionMappings(ControllerGraph *graph)
 {
-    auto isEmptyAction = [](const WizardConfig::ActionBinding& action) {
-        return action.nodeType.empty()
-            && action.pinName.empty()
-            && !action.input.IsAssigned()
-            && action.modifier == WizardConfig::Modifier::None
-            && !action.hold;
-    };
-
     ImGuiTableFlags tflags = ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter | ImGuiTableFlags_BordersV;
 
     ImGui::SeparatorText("Actions mapping");
@@ -933,7 +925,7 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
         ImGui::TableHeadersRow();
 
         // Always keep an "empty" entry at the end of the table
-        if (wcfg.actions.empty() || !isEmptyAction(wcfg.actions.back()))
+        if (wcfg.actions.empty() || !wcfg.actions.back().IsEmpty())
             wcfg.actions.emplace_back();
 
         auto &actionsMap = graph->GetActionsMap();
@@ -1419,7 +1411,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
                     binding.modifier = WizardConfig::Modifier::Any;
                     binding.input = *detected;
                     binding.hold = false;
-                    wcfg.actions.emplace_back(binding);
+                    wcfg.AddAction(binding);
                 } else {
                     *ia = *detected;
                 }
@@ -1507,7 +1499,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
                         binding.modifier = WizardConfig::Modifier::Any;
                         binding.input = *detected;
                         binding.hold = false;
-                        wcfg.actions.emplace_back(binding);
+                        wcfg.AddAction(binding);
                     } else {
                         *iaAltBtn = *detected;
                     }
@@ -1534,7 +1526,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
                     binding.modifier = WizardConfig::Modifier::Any;
                     binding.input = *detected;
                     binding.hold = false;
-                    wcfg.actions.emplace_back(binding);
+                    wcfg.AddAction(binding);
                 } else {
                     *iaHat = *detected;
                 }

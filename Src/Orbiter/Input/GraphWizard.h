@@ -232,6 +232,14 @@ public:
         Modifier modifier;
         InputAssignment input;
         bool hold = false;
+
+        bool IsEmpty() {
+            return nodeType.empty()
+            && pinName.empty()
+            && !input.IsAssigned()
+            && modifier == Modifier::None
+            && !hold;
+        }
     };
     std::vector<ActionBinding> actions;
 
@@ -243,6 +251,12 @@ public:
     };
 
     std::vector<KeyBinding> keybinds;
+
+    void AddAction(const ActionBinding &binding) {
+        // Prevent creating empty entries in the middle of the list
+        if(!actions.empty() && actions.back().IsEmpty()) actions.pop_back();
+        actions.emplace_back(binding);
+    }
 
     void ToJSON(crude_json::value &out);
     bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId);
