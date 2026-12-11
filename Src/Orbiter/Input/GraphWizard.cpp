@@ -1156,6 +1156,166 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
     ImGui::PopStyleVar(1);
 }
 
+static void DrawPinName(Pin *pin)
+{
+    char name[128];
+    snprintf(name, sizeof(name), "%s", pin->displayname.c_str());
+
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::InputText("##Name", name, sizeof(name))) {
+        pin->displayname = name;
+    }
+}
+
+static void DrawAxisMeter(float value)
+{
+    value = std::clamp(value, -1.0f, 1.0f);
+
+    const float height = 7.0f;
+    const float width = ImGui::GetContentRegionAvail().x;
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+
+    ImGui::Dummy(ImVec2(width, height));
+
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    const ImVec2 end(pos.x + width, pos.y + height);
+    const float center = pos.x + width * 0.5f;
+
+    dl->AddRectFilled(pos, end, ImGui::GetColorU32(ImGuiCol_FrameBg), ImGui::GetStyle().FrameRounding);
+
+    const float extent = value * width * 0.5f;
+    const ImVec2 fillMin(value < 0.0f ? center + extent : center, pos.y);
+    const ImVec2 fillMax(value < 0.0f ? center : center + extent, end.y);
+
+    if (value != 0.0f) {
+        dl->AddRectFilled(fillMin, fillMax, IM_COL32(40, 180, 80, 255), ImGui::GetStyle().FrameRounding);
+    }
+
+    dl->AddLine(ImVec2(center, pos.y - 1.0f), ImVec2(center, end.y + 1.0f), ImGui::GetColorU32(ImGuiCol_TextDisabled));
+}
+
+static void DrawControllerSetup(NodeJoystick *jsnode)
+{
+    if (!jsnode || !jsnode->IsAttached())
+        return;
+
+    Joystick *joy = jsnode->GetJoystick();
+    auto *state = joy->GetState();
+
+    auto normalize = [](int v) {
+        return v < 0 ? v / 32768.0f : v / 32767.0f;
+    };
+
+    ImGui::PushID(jsnode->id);
+
+    ImGui::SeparatorText("Axes");
+    if (ImGui::BeginTable("AxesTable", 3, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoPadOuterX)) {
+        for (int i = 0; i < (int)state->axis.size(); ++i) {
+            Pin *pin = jsnode->PinFromAxis(i);
+            if (!pin)
+                continue;
+
+            const float raw = normalize(state->axis[i]);
+            const float calibrated = NodeJoystick::TransformAxisValue(&pin->context, raw);
+
+            ImGui::TableNextColumn();
+            ImGui::PushID(i);
+
+            char name[64];
+            snprintf(name, sizeof(name), "%s", pin->displayname.c_str());
+
+            const float wrenchWidth = ImGui::GetFrameHeight();
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - wrenchWidth - ImGui::GetStyle().ItemSpacing.x);
+
+            if (ImGui::InputText("##AxisName", name, sizeof(name), ImGuiInputTextFlags_AutoSelectAll))
+                pin->displayname = name;
+
+            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x);
+            if (ImGui::SmallButton(ICON_FA_WRENCH))
+                ImGui::OpenPopup("AxisCalibration");
+
+            if (ImGui::BeginPopup("AxisCalibration")) {
+                NodeJoystick::TransferFunctionEditor(ImVec2(320, 320), "Calibration", &pin->context, raw, true);
+                ImGui::EndPopup();
+            }
+
+            DrawAxisMeter(calibrated);
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+
+    ImGui::SeparatorText("Buttons");
+    if (ImGui::BeginTable("ButtonsTable", 6, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoPadOuterX)) {
+        for (int i = 0; i < (int)state->btns.size(); ++i) {
+            Pin *pin = jsnode->PinFromButton(i);
+            if (!pin)
+                continue;
+
+            ImGui::TableNextColumn();
+            ImGui::PushID(i);
+
+            char name[64];
+            if (pin->displayname.empty())
+                snprintf(name, sizeof(name), "%d", i + 1);
+            else
+                snprintf(name, sizeof(name), "%s", pin->displayname.c_str());
+
+            const bool pressed = state->btns[i];
+            if (pressed) {
+                ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.10f, 0.55f, 0.18f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.14f, 0.65f, 0.22f, 1.0f));
+            }
+
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::InputText("##ButtonName", name, sizeof(name), ImGuiInputTextFlags_AutoSelectAll))
+                pin->displayname = name;
+
+            if (pressed)
+                ImGui::PopStyleColor(2);
+
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+
+    ImGui::SeparatorText("Hats");
+    if (ImGui::BeginTable("HatsTable", 6, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoPadOuterX)) {
+        for (int i = 0; i < (int)state->hats.size(); ++i) {
+            Pin *pin = jsnode->PinFromHat(i);
+            if (!pin)
+                continue;
+
+            ImGui::TableNextColumn();
+            ImGui::PushID(i);
+
+            char name[64];
+            if (pin->displayname.empty())
+                snprintf(name, sizeof(name), "%d", i + 1);
+            else
+                snprintf(name, sizeof(name), "%s", pin->displayname.c_str());
+
+            const bool active = state->hats[i] != Pin::hat::CENTERED;
+            if (active) {
+                ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.10f, 0.55f, 0.18f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.14f, 0.65f, 0.22f, 1.0f));
+            }
+
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::InputText("##HatName", name, sizeof(name), ImGuiInputTextFlags_AutoSelectAll))
+                pin->displayname = name;
+
+            if (active)
+                ImGui::PopStyleColor(2);
+
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+
+    ImGui::PopID();
+}
+
 bool GraphWizard::DrawWizard(ControllerGraph *graph)
 {
     const std::vector<std::unique_ptr<Node>> &nodes = graph->nodes;
@@ -1370,6 +1530,25 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
     };
 
     const WizardTab tabs[] =  {
+        {
+            "Controllers", [&](const ImVec2 &) {
+                if (ImGui::BeginTabBar("##ControllerTabs")) {
+                    for (const auto& node : graph->nodes) {
+                        auto *jsnode = dynamic_cast<NodeJoystick*>(node.get());
+                        if (!jsnode || !jsnode->IsAttached())
+                            continue;
+
+                        ImGui::PushID(jsnode->id);
+                        if (ImGui::BeginTabItem(jsnode->name.c_str())) {
+                            DrawControllerSetup(jsnode);
+                            ImGui::EndTabItem();
+                        }
+                        ImGui::PopID();
+                    }
+                    ImGui::EndTabBar();
+                }
+            }
+        },
         {
             "Pitch", [&](const ImVec2 &sz) { configureAxis(sz, "Pitch configuration", "Move your pitch control", "PitchVert", CONFIGURE_PITCH); }
         },
