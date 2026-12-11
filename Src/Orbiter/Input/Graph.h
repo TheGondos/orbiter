@@ -120,4 +120,11 @@ public:
     std::map<std::string, std::vector<ActionName>> actionsMap;
     std::map<std::string, std::vector<ActionName>> &GetActionsMap() { return actionsMap; }
     void UpdateActionsMap();
+
+    std::unordered_map<Node*, int> nodeGeneration;
+    int ControllerGraph::GetGeneration(Node *node) const {
+        auto it = nodeGeneration.find(node);
+        return it != nodeGeneration.end() ? it->second : -1;
+    }
+    void ArrangeNodes(float horizontalSpacing = 80.0f, float verticalSpacing = 20.0f);
 };

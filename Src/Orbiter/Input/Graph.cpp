@@ -254,8 +254,12 @@ void ControllerGraph::DrawEditor()
         }
     }
     ImGui::SameLine();
-	ImGui::SetNextItemWidth(160.0f);
-	if(ImGui::BeginAnimatedCombo("##joysticks", ICON_FA_GAMEPAD" Joysticks", ImGuiComboFlags_HeightLargest)) {
+    if(ImGui::Button("Arrange")) {
+        ArrangeNodes();
+    }
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(160.0f);
+    if(ImGui::BeginAnimatedCombo("##joysticks", ICON_FA_GAMEPAD" Joysticks", ImGuiComboFlags_HeightLargest)) {
         for(auto &n: nodes) {
             if(dynamic_cast<NodeJoystick *>(n.get())) {
                 if(ImGui::Checkbox(n->name.c_str(), &n->enabled)) {
@@ -509,6 +513,63 @@ void ControllerGraph::Update(bool dryrun)
     }
 }
 
+void ControllerGraph::ArrangeNodes(float horizontalSpacing, float verticalSpacing)
+{
+    if(dirty)
+        TopologicalSort();
+
+    // Group nodes by generation, preserving their original order.
+    std::map<int, std::vector<Node*>> columns;
+
+    for(auto &n : nodes) {
+        if(!n->enabled)
+            continue;
+
+        columns[nodeGeneration[n.get()]].push_back(n.get());
+    }
+
+    if(columns.empty())
+        return;
+
+    // Determine the initial position and maximum width of each column.
+    std::map<int, float> columnWidths;
+
+    ImVec2 origin = ed::GetNodePosition(columns.begin()->second.front()->id);
+
+    for(auto &[generation, column] : columns) {
+        for(Node *node : column) {
+            ImVec2 pos = ed::GetNodePosition(node->id);
+            ImVec2 size = ed::GetNodeSize(node->id);
+
+            origin.x = std::min(origin.x, pos.x);
+            origin.y = std::min(origin.y, pos.y);
+
+            columnWidths[generation] =
+                std::max(columnWidths[generation], size.x);
+        }
+    }
+
+    // Position nodes column by column.
+    float x = origin.x;
+
+    for(auto &[generation, column] : columns) {
+        float y = origin.y;
+
+        for(Node *node : column) {
+            ImVec2 pos(x, y);
+
+            ed::SetNodePosition(node->id, pos);
+            node->placed = true;
+
+            y += ed::GetNodeSize(node->id).y + verticalSpacing;
+        }
+
+        x += columnWidths[generation] + horizontalSpacing;
+    }
+
+    ed::NavigateToContent();
+}
+
 void ControllerGraph::GetJoystickCtrl(float ctrl[15])
 {
     // ctrl is cleared by Orbiter before calling this
@@ -536,6 +597,7 @@ retry:
     // since the information is handy.
 
     nodesSorted.clear();
+    nodeGeneration.clear();
     std::set<Node *> noincoming;
 
     struct NodeInfo {
@@ -575,6 +637,7 @@ retry:
 
     // Actual algorithm
     for(auto &n: nodes) {
+        nodeGeneration[n.get()] = 0;
         if(nodeInfo[n.get()].parents.empty())
             noincoming.insert(n.get());
     }
@@ -585,6 +648,8 @@ retry:
         noincoming.erase(n);
         nodesSorted.push_back(node);
         for(Node *child: nodeInfo[node].children) {
+            nodeGeneration[child] = std::max(nodeGeneration[child], nodeGeneration[node] + 1);
+
             nodeInfo[child].parents.erase(node);
             if(nodeInfo[child].parents.empty())
                 noincoming.insert(child);
