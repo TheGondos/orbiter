@@ -1316,6 +1316,26 @@ static void DrawControllerSetup(NodeJoystick *jsnode)
     ImGui::PopID();
 }
 
+static void DrawControllerTab(ControllerGraph *graph) {
+    if (ImGui::BeginTabBar("##ControllerTabs")) {
+        for (const auto& node : graph->nodes) {
+            auto *jsnode = dynamic_cast<NodeJoystick*>(node.get());
+            if (!jsnode || !jsnode->IsAttached())
+                continue;
+
+            ImGui::PushID(jsnode->id);
+            if (ImGui::BeginTabItem(jsnode->name.c_str())) {
+                ImGui::Text("You can calibrate each axis by clicking the %s icon next to it.", ICON_FA_WRENCH);
+                ImGui::Text("It's possible to rename the different inputs to help identifying them later.");
+                DrawControllerSetup(jsnode);
+                ImGui::EndTabItem();
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndTabBar();
+    }
+}
+
 bool GraphWizard::DrawWizard(ControllerGraph *graph)
 {
     const std::vector<std::unique_ptr<Node>> &nodes = graph->nodes;
@@ -1531,23 +1551,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
 
     const WizardTab tabs[] =  {
         {
-            "Controllers", [&](const ImVec2 &) {
-                if (ImGui::BeginTabBar("##ControllerTabs")) {
-                    for (const auto& node : graph->nodes) {
-                        auto *jsnode = dynamic_cast<NodeJoystick*>(node.get());
-                        if (!jsnode || !jsnode->IsAttached())
-                            continue;
-
-                        ImGui::PushID(jsnode->id);
-                        if (ImGui::BeginTabItem(jsnode->name.c_str())) {
-                            DrawControllerSetup(jsnode);
-                            ImGui::EndTabItem();
-                        }
-                        ImGui::PopID();
-                    }
-                    ImGui::EndTabBar();
-                }
-            }
+            "Controllers", [&](const ImVec2 &) { DrawControllerTab(graph); }
         },
         {
             "Pitch", [&](const ImVec2 &sz) { configureAxis(sz, "Pitch configuration", "Move your pitch control", "PitchVert", CONFIGURE_PITCH); }
@@ -1753,49 +1757,6 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
         }
         return NULL;
     };
-
-    auto linkJoyPin = [this, legacy, graph](const char *inputPin) {
-        InputAssignment *ia = GetLegacyAssignment(inputPin);
-
-        if(ia && ia->IsAssigned()) {
-            AxisAssignment &aa = ia->As<AxisAssignment>();
-            Pin *output = aa.jsnode->PinFromAxis(aa.axis);
-            output->context = aa.context;
-
-            Pin *input = legacy->GetInputPinFromName(inputPin);
-            graph->LinkPins(input, output);
-        }
-    };
-
-    auto linkCameraPin = [this, legacy, graph](const char *inputPin) {
-        InputAssignment *ia = GetLegacyAssignment(inputPin);
-
-        if(ia && ia->IsAssigned()) {
-            HatAssignment &ha = ia->As<HatAssignment>();
-            Pin *output = ha.jsnode->PinFromHat(ha.hat);
-            Pin *input = legacy->GetInputPinFromName(inputPin);
-            graph->LinkPins(input, output);
-        }
-    };
-
-    auto linkAltmodePin = [this, legacy, graph, &GetInputAssignmentPin](const char *inputPin) {
-        InputAssignment *ia = GetLegacyAssignment(inputPin);
-
-        if(ia && ia->IsAssigned()) {
-            Pin *output = GetInputAssignmentPin(*ia);
-            Pin *input = legacy->GetInputPinFromName(inputPin);
-            graph->LinkPins(input, output);
-        }
-    };
-
-    linkJoyPin("PitchVert");
-    linkJoyPin("BankYaw");
-    linkJoyPin("YawLat");
-    linkJoyPin("MainEngine");
-    linkCameraPin("CamPanel");
-    linkAltmodePin("ModKey");
-
-    // Action groups
 
     // Create a decoder for the selection by modifiers
     NodeModSelector *sel = graph->AddDefaultNode<NodeModSelector>();

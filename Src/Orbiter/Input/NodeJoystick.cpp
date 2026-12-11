@@ -142,7 +142,10 @@ void NodeJoystick::TransferFunctionEditor(ImVec2 size, const char *label, Pin::C
         ImGui::SameLine();
         ImGui::BeginGroup();
         ImGui::Checkbox("Flip axis", &ctx->flip);
-        ImGui::Checkbox("Rescale", &ctx->rescale);
+        if(ImGui::Checkbox("Rescale", &ctx->rescale)) {
+            if(ctx->rescale)
+                ctx->deadzone = 0.0f;
+        }
         ImGui::EndGroup();
     }
 }
