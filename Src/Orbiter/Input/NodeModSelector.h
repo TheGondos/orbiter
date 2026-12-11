@@ -7,6 +7,8 @@ DECLARE_NODE(NodeModSelector)
 class NodeModSelector : public Node
 {
 public:
+    DECLARE_NODE_TRAITS(NodeModSelector, "Mod selector")
+
     InputPin<Pin::type::Button> iMod1;
     InputPin<Pin::type::Button> iMod2;
     OutputPin<Pin::type::Button> oNone;
@@ -14,9 +16,7 @@ public:
     OutputPin<Pin::type::Button> oMod2;
     OutputPin<Pin::type::Button> oMod12;
 
-    NodeModSelector():Node("Mod selector") {}
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
 
-    DECLARE_NODE_TRAITS(NodeModSelector)
 };

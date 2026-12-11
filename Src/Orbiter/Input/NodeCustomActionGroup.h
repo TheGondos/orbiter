@@ -20,7 +20,7 @@ public:
     CbAction vesselAction = NULL;
     void *vesselContext = NULL;
     std::string stablename;
-    NodeCustomActionGroup():Node("NodeCustomActionGroup") {}
+    NodeCustomActionGroup():Node("Custom action group") {}
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
     void ToJSON(crude_json::value &out) override;
@@ -32,7 +32,9 @@ public:
     void ReconcileDesc(ActionDesc *desc);
 
     // Override the typename with the custom name
-    const char* GetTypeName() const override { return name.c_str(); }
+    const char *GetTypeName() const override { return name.c_str(); }
+    // 
+    static const char *GetDisplayName() { return "Custom action group"; }
     bool IsAction() const override { return true; }
     bool IsCustom() const override { return true; }
 };

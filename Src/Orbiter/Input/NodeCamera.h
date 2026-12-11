@@ -7,6 +7,8 @@ DECLARE_ACTION_NODE(NodeCamera)
 class NodeCamera : public Node
 {
 public:
+    DECLARE_NODE_TRAITS(NodeCamera, "Camera movement")
+
     InputPin<Pin::type::Button> select;
     InputPin<Pin::type::Hat> hat;
     InputPin<Pin::type::Axis> rotX;
@@ -14,9 +16,7 @@ public:
     InputPin<Pin::type::ButtonPressed> reset;
     InputPin<Pin::type::ButtonPressed> toggleView;
 
-    NodeCamera():Node("Camera movement") {}
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
 
-    DECLARE_NODE_TRAITS(NodeCamera)
 };

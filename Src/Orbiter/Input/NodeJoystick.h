@@ -9,7 +9,7 @@ DECLARE_NODE(NodeJoystick)
 
 class NodeJoystick : public Node {
 public:
-    Joystick * js = NULL;
+    Joystick *js = NULL;
     std::string guid;
     std::function<void(Pin *)> cbPin;
     NodeJoystick();
@@ -29,7 +29,11 @@ public:
     Pin *PinFromButton(int btn);
     static void TransferFunctionEditor(ImVec2 size, const char *label, Pin::Context *ctx, float currentValue, bool verbose);
     static float TransformAxisValue(Pin::Context *ctx, float f);
-    DECLARE_NODE_TRAITS(NodeJoystick)
+
+    const char* GetTypeName() const override { return NodeTraits<NodeJoystick>::TypeName; }
+    bool IsAction() const override { return NodeTraits<NodeJoystick>::IsAction; }
+    bool IsCustom() const override { return NodeTraits<NodeJoystick>::IsCustom; }
+    static const char* GetDisplayName() { return "Controller"; }
 
 };
 

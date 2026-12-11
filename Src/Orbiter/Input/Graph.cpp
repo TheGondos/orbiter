@@ -435,8 +435,11 @@ void ControllerGraph::DrawEditor()
 
     static ed::LinkId contextLinkId;
     static ed::PinId contextPinId;
+    static ImVec2 openPopupPosition;
 
-    ImVec2 openPopupPosition = ImGui::GetMousePos();
+    // We must call GetMousePos() *before* ed::Suspend() or the position will be wrong
+    ImVec2 mousePos = ImGui::GetMousePos();
+
     ed::Suspend();
     if (ed::ShowPinContextMenu(&contextPinId)) {
         Pin *pin = PinFromId(contextPinId);
@@ -446,6 +449,7 @@ void ControllerGraph::DrawEditor()
     } else if (ed::ShowLinkContextMenu(&contextLinkId)) {
         ImGui::OpenPopup("Link Context Menu");
     } else if (ed::ShowBackgroundContextMenu()) {
+        openPopupPosition = mousePos;
         ImGui::OpenPopup("Create New Node");
     }
 
@@ -467,7 +471,6 @@ void ControllerGraph::DrawEditor()
     }
     if (ImGui::BeginPopup("Create New Node"))
     {
-        auto newNodePostion = openPopupPosition;
         Node *node = nullptr;
         ImGui::TextUnformatted("New Node");
         ImGui::Separator();
@@ -475,10 +478,11 @@ void ControllerGraph::DrawEditor()
         for(auto &ni: nodeFactory.types) {
             const std::string &name = ni.first;
             if(!ni.second.isAction && name != NodeTraits<NodeJoystick>::TypeName) {
-                if(ImGui::MenuItem(name.c_str())) {
+                if(ImGui::MenuItem(ni.second.name())) {
                     node = ni.second.maker();
                     node->InitDefault(nodeidgen++);
-                    ed::SetNodePosition(node->id, newNodePostion);
+                    node->placed = true;
+                    ed::SetNodePosition(node->id, openPopupPosition);
                     AddNode(std::unique_ptr<Node>(node));
                 }
             }

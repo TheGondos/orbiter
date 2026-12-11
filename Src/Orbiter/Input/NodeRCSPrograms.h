@@ -7,6 +7,8 @@ DECLARE_ACTION_NODE(NodeRCSPrograms)
 class NodeRCSPrograms : public Node
 {
 public:
+    DECLARE_NODE_TRAITS(NodeRCSPrograms, "RCS autopilots")
+
     InputPin<Pin::type::Button> select;
     InputPin<Pin::type::ButtonPressed> prograde;
     InputPin<Pin::type::ButtonPressed> retrograde;
@@ -17,9 +19,7 @@ public:
     InputPin<Pin::type::ButtonPressed> holdalt;
     InputPin<Pin::type::ButtonPressed> off;
 
-    NodeRCSPrograms():Node("RCS autopilots") {}
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
 
-    DECLARE_NODE_TRAITS(NodeRCSPrograms)
 };

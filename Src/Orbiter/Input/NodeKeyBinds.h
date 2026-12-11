@@ -22,7 +22,8 @@ public:
 
     std::vector<KeyBind> keybinds;
 public:
-    NodeKeyBinds():Node("Key bindings") {}
+    DECLARE_NODE_TRAITS(NodeKeyBinds, "Key bindings")
+
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
     void Draw(std::function<bool(const Pin *)> filter) override;
@@ -31,5 +32,4 @@ public:
 
     void ToJSON(crude_json::value &out) override;
 
-    DECLARE_NODE_TRAITS(NodeKeyBinds)
 };

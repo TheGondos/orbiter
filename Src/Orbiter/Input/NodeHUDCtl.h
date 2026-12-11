@@ -7,6 +7,8 @@ DECLARE_ACTION_NODE(NodeHUDCtl)
 class NodeHUDCtl : public Node
 {
 public:
+    DECLARE_NODE_TRAITS(NodeHUDCtl, "HUD control")
+
     InputPin<Pin::type::Button> Show;
     InputPin<Pin::type::ButtonPressed> Toggle;
     InputPin<Pin::type::ButtonPressed> Switch;
@@ -20,9 +22,7 @@ public:
     OutputPin<Pin::type::Button> OutSurface;
     OutputPin<Pin::type::Button> OutDocking;
 
-    NodeHUDCtl():Node("HUD control") {}
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
 
-    DECLARE_NODE_TRAITS(NodeHUDCtl)
 };

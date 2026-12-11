@@ -34,10 +34,12 @@
         static constexpr bool IsCustom = false; \
     };
 
-#define DECLARE_NODE_TRAITS(T) \
+#define DECLARE_NODE_TRAITS(T, DISPLAY_NAME) \
+    T():Node(GetDisplayName()) {} \
     const char* GetTypeName() const override { return NodeTraits<T>::TypeName; } \
     bool IsAction() const override { return NodeTraits<T>::IsAction; } \
-    bool IsCustom() const override { return NodeTraits<T>::IsCustom; }
+    bool IsCustom() const override { return NodeTraits<T>::IsCustom; } \
+    static const char *GetDisplayName() { return DISPLAY_NAME; }
 
 template <typename T>
 struct NodeTraits; // Intentionally undefined

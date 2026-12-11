@@ -7,7 +7,8 @@ DECLARE_NODE(NodeInvert)
 class NodeInvert : public Node
 {
 public:
-    NodeInvert():Node("Inverter") {}
+    DECLARE_NODE_TRAITS(NodeInvert, "Inverter")
+
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
 
@@ -15,5 +16,4 @@ public:
     Pin *CreateNewOutput(Pin::type t) override;
     void ToJSON(crude_json::value &out) override;
 
-    DECLARE_NODE_TRAITS(NodeInvert)
 };

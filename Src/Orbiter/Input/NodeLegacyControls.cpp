@@ -10,10 +10,6 @@ extern TimeData td;
 extern Orbiter *g_pOrbiter;
 extern Vessel *g_focusobj;
 
-NodeLegacyControls::NodeLegacyControls() : Node("Basic controller")
-{
-}
-
 void NodeLegacyControls::RegisterPins()
 {
     RegisterPinWithDefault("Select", select, true);

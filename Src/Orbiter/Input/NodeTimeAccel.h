@@ -7,6 +7,8 @@ DECLARE_ACTION_NODE(NodeTimeAccel)
 class NodeTimeAccel : public Node
 {
 public:
+    DECLARE_NODE_TRAITS(NodeTimeAccel, "Time management")
+
     InputPin<Pin::type::Button> select;
     InputPin<Pin::type::ButtonPressed> pause;
     InputPin<Pin::type::ButtonPressed> inc;
@@ -18,9 +20,6 @@ public:
     InputPin<Pin::type::ButtonPressed> x1000;
     InputPin<Pin::type::ButtonPressed> x10000;
 
-    NodeTimeAccel():Node("Time management") {}
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
-
-    DECLARE_NODE_TRAITS(NodeTimeAccel)
 };

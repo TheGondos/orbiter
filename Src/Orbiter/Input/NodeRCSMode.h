@@ -7,6 +7,8 @@ DECLARE_ACTION_NODE(NodeRCSMode)
 class NodeRCSMode : public Node
 {
 public:
+    DECLARE_NODE_TRAITS(NodeRCSMode, "RCS mode")
+
     InputPin<Pin::type::Button> select;
     InputPin<Pin::type::ButtonPressed> translation;
     InputPin<Pin::type::ButtonPressed> rotation;
@@ -15,9 +17,7 @@ public:
     OutputPin<Pin::type::Button> outTranslation;
     OutputPin<Pin::type::Button> outRotation;
 
-    NodeRCSMode():Node("RCS mode") {}
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
 
-    DECLARE_NODE_TRAITS(NodeRCSMode)
 };

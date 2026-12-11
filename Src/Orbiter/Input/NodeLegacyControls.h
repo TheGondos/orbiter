@@ -13,10 +13,10 @@ class NodeLegacyControls : public Node, public INodeLegacyController {
     InputPin<Pin::type::Hat>  CamPanel;
 
 public:
-    NodeLegacyControls();
+    DECLARE_NODE_TRAITS(NodeLegacyControls, "Basic controller")
+
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
     void AddJoystickCtrl(float ctrl[15]) override;
 
-    DECLARE_NODE_TRAITS(NodeLegacyControls)
 };
