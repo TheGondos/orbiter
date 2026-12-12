@@ -21,7 +21,6 @@ float NodeJoystick::TransformAxisValue(Pin::Context *ctx, float f)
         f = (f + 1.0f) / 2.0f;
         if(f < 0.001f) f = 0.0f;
     }
-    if(ctx->flip) f = -f;
 
     return f;
 }
@@ -141,7 +140,6 @@ void NodeJoystick::TransferFunctionEditor(ImVec2 size, const char *label, Pin::C
         ImGui::EndGroup();
         ImGui::SameLine();
         ImGui::BeginGroup();
-        ImGui::Checkbox("Flip axis", &ctx->flip);
         if(ImGui::Checkbox("Rescale", &ctx->rescale)) {
             if(ctx->rescale)
                 ctx->deadzone = 0.0f;
@@ -254,10 +252,6 @@ void NodeJoystick::RegisterPins()
             if(o.contains("saturation")) {
                 float saturation = o["saturation"].get<crude_json::number>();
                 ret->context.saturation = saturation;
-            }
-            if(o.contains("flip")) {
-                bool flip = o["flip"].get<crude_json::boolean>();
-                ret->context.flip = flip;
             }
             if(o.contains("rescale")) {
                 bool rescale = o["rescale"].get<crude_json::boolean>();

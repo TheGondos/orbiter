@@ -22,7 +22,6 @@ class AxisAssignment {
 public:
     NodeJoystick *jsnode;
     int axis = 0;
-    Pin::Context context;
 
     void ToJSON(crude_json::value &out);
     bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId);
@@ -175,6 +174,7 @@ public:
             out["assignmenttype"] = "none";
         }
     }
+
     bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId) {
         std::string type = in["assignmenttype"].get<std::string>();
         if (type == "axis") {
@@ -232,13 +232,15 @@ public:
         Modifier modifier;
         InputAssignment input;
         bool hold = false;
+        bool invert = false;
 
         bool IsEmpty() {
             return nodeType.empty()
             && pinName.empty()
             && !input.IsAssigned()
             && modifier == Modifier::None
-            && !hold;
+            && !hold
+            && !invert;
         }
     };
     std::vector<ActionBinding> actions;
@@ -266,7 +268,7 @@ class ControllerGraph;
 
 class GraphWizard {
 public:
-    InputAssignment *GetLegacyAssignment(const char *pinName);
+    WizardConfig::ActionBinding *GetLegacyAction(const char *pinName);
 
     InputDetector detector;
     void ResetDetectors(const std::vector<std::unique_ptr<Node>> &nodes) {

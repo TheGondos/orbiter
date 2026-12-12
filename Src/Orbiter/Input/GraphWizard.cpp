@@ -12,6 +12,7 @@
 #include "NodeDLatch.h"
 #include "NodeHat2Buttons.h"
 #include "NodeSequence.h"
+#include "NodeInvert.h"
 #include "IconsFontAwesome6.h"
 #include "Keymap.h"
 #include "Orbiter.h"
@@ -36,10 +37,6 @@ static ImGuiID assignActiveId;
 void AxisAssignment::ToJSON(crude_json::value &out) {
     out["axis"]       = std::to_string(axis);
     out["joystick"]   = std::to_string(jsnode->id);
-    out["deadzone"]   = context.deadzone;
-    out["saturation"] = context.saturation;
-    out["flip"]       = context.flip;
-    out["rescale"]    = context.rescale;
 }
 
 bool AxisAssignment::FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId) {
@@ -47,10 +44,6 @@ bool AxisAssignment::FromJSON(crude_json::value &in, std::function<Node *(int)> 
     jsnode     = dynamic_cast<NodeJoystick *>(node);
     if(jsnode) {
         axis       = std::stoi(in["axis"].get<std::string>());
-        context.deadzone   = in["deadzone"].get<crude_json::number>();
-        context.saturation = in["saturation"].get<crude_json::number>();
-        context.flip       = in["flip"].get<bool>();
-        context.rescale    = in["rescale"].get<bool>();
         return true;
     } else {
         return false;
@@ -143,6 +136,7 @@ void WizardConfig::ToJSON(crude_json::value &out) {
         tmp["pinName"] = action.pinName;
         tmp["modifier"] = std::to_string((int)action.modifier);
         tmp["hold"] = action.hold;
+        tmp["invert"] = action.invert;
 
         if (action.input.IsAssigned()) {
             crude_json::value input;
@@ -192,6 +186,7 @@ bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> no
             action.pinName = entry["pinName"].get<std::string>();
             action.modifier = (Modifier)std::stoi(entry["modifier"].get<std::string>());
             action.hold = entry["hold"].get<bool>();
+            action.invert = entry["invert"].get<bool>();
 
             if (entry.contains("input")) {
                 InputAssignment tmp;
@@ -395,17 +390,17 @@ std::optional<AxisAssignment> InputDetector::DetectAxis()
     }
 
     if(bestCandidate.Found()) {
-        detectedAxis = {bestCandidate.jsnode, bestCandidate.axis, Pin::Context{ 0.1f, 1.0f, false, false }};
+        detectedAxis = {bestCandidate.jsnode, bestCandidate.axis };
         return detectedAxis;
     }
     return std::nullopt;
 }
 
-InputAssignment *GraphWizard::GetLegacyAssignment(const char *pinName)
+WizardConfig::ActionBinding *GraphWizard::GetLegacyAction(const char *pinName)
 {
     for(auto &action: wcfg.actions) {
         if(action.nodeType == NodeTraits<NodeLegacyControls>::TypeName && action.pinName == pinName) {
-            return &action.input;
+            return &action;
         }
     }
     return NULL;
@@ -598,8 +593,9 @@ bool GraphWizard::AssignAxis(const char *str_id, InputAssignment &assignment)
             auto *jstate = joy->GetState();
             auto normalize = [](int v) { return  v < 0 ? v / 32768.0f : v / 32767.0f; };
             float rawVal = normalize(jstate->axis[aa.axis]);
-
-            NodeJoystick::TransferFunctionEditor(ImVec2(320,320), "Cal", &aa.context, rawVal, true);
+            Pin *pin = aa.jsnode->PinFromAxis(aa.axis);
+            
+            NodeJoystick::TransferFunctionEditor(ImVec2(320,320), "Cal", &pin->context, rawVal, true);
             ImGui::EndPopup();
         }
         ImGui::SameLine(0,0);
@@ -913,12 +909,13 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
 
     ImGui::SeparatorText("Actions mapping");
 
-    if (ImGui::BeginTable("ActionsTable", 7, tflags)) {
+    if (ImGui::BeginTable("ActionsTable", 8, tflags)) {
         ImGui::TableSetupColumn("Modifier", ImGuiTableColumnFlags_WidthFixed, 110.0f);
         ImGui::TableSetupColumn("Action group", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, 110.0f);
         ImGui::TableSetupColumn("Hold", ImGuiTableColumnFlags_WidthFixed, 20.f);
+        ImGui::TableSetupColumn("Invert", ImGuiTableColumnFlags_WidthFixed, 20.f);
         ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Delete", ImGuiTableColumnFlags_WidthFixed, 30.0f);
 
@@ -1022,12 +1019,16 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
             ImGui::Checkbox("##Hold", &binding.hold);
             ImGui::EndDisabled();
 
-            // Controller name
+            // Invert
             ImGui::TableSetColumnIndex(5);
+            ImGui::Checkbox("##Invert", &binding.invert);
+
+            // Controller name
+            ImGui::TableSetColumnIndex(6);
             ImGui::TextUnformatted(binding.input.GetControllerName());
 
             // Deletion
-            ImGui::TableSetColumnIndex(6);
+            ImGui::TableSetColumnIndex(7);
 
             if (ImGui::SmallButton(ICON_FA_TRASH_CAN)) {
                 wcfg.actions.erase(wcfg.actions.begin() + i);
@@ -1332,7 +1333,8 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
 {
     const std::vector<std::unique_ptr<Node>> &nodes = graph->nodes;
     auto configureAxis = [this, &nodes](ImVec2 size, const char *title, const char *axisDetectText, const char *pinName, int axis) {
-        InputAssignment *ia = GetLegacyAssignment(pinName);
+        auto action = GetLegacyAction(pinName);
+        InputAssignment *ia = action ? &action->input : NULL;
 
         const ImGuiStyle& style = ImGui::GetStyle();
         float ctrlWidth = (size.x - style.ItemSpacing.x) / 2.0f;
@@ -1350,16 +1352,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             }
             ImGui::SameLine();
             if(ImGui::Button("Invert axis")) {
-                aa.context.flip = !aa.context.flip;
-            }
-
-            if(axis == CONFIGURE_ENGINE) {
-                ImGui::SameLine();
-                if(ImGui::Checkbox("Rescale axis", &aa.context.rescale)) {
-                    if(aa.context.rescale) {
-                        aa.context.deadzone = 0.0f;
-                    }
-                }
+                action->invert = !action->invert;
             }
 
             NodeJoystick *jsnode = aa.jsnode;
@@ -1373,7 +1366,10 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             auto *jstate = joy->GetState();
             auto normalize = [](int v) { return  v < 0 ? v / 32768.0f : v / 32767.0f; };
             float rawVal = normalize(jstate->axis[aa.axis]);
-            float calibratedVal = NodeJoystick::TransformAxisValue(&aa.context, rawVal);
+            Pin *pin = jsnode->PinFromAxis(aa.axis);
+
+            float calibratedVal = NodeJoystick::TransformAxisValue(&pin->context, rawVal);
+            if(action->invert) calibratedVal = -calibratedVal;
 
             switch(axis) {
                 case CONFIGURE_PITCH:
@@ -1390,7 +1386,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
                     break;
             }
             ImGui::SameLine();
-            NodeJoystick::TransferFunctionEditor(ctrlSize, "Calibration", &aa.context, rawVal, false);
+            NodeJoystick::TransferFunctionEditor(ctrlSize, "Calibration", &pin->context, rawVal, false);
         } else {
             ImGui::Dummy(size);
             const ImGuiStyle& style = ImGui::GetStyle();
@@ -1411,6 +1407,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
                     binding.modifier = WizardConfig::Modifier::Any;
                     binding.input = *detected;
                     binding.hold = false;
+                    binding.invert = false;
                     wcfg.AddAction(binding);
                 } else {
                     *ia = *detected;
@@ -1424,8 +1421,10 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
         float ctrlWidth = (size.x - style.ItemSpacing.x) / 2.0f;
         ImVec2 ctrlSize(ctrlWidth, ctrlWidth);
 
-        InputAssignment *iaHat = GetLegacyAssignment(hatPinName);
-        InputAssignment *iaAltBtn = GetLegacyAssignment(altPinName);
+        auto action = GetLegacyAction(hatPinName);
+        InputAssignment *iaHat = action ? &action->input : NULL;
+        action = GetLegacyAction(altPinName);
+        InputAssignment *iaAltBtn = action ? &action->input : NULL;
 
         ImGui::PushFont(NULL, style.FontSizeBase * 2.0f);
         ImGui::SeparatorText(title);
@@ -1499,6 +1498,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
                         binding.modifier = WizardConfig::Modifier::Any;
                         binding.input = *detected;
                         binding.hold = false;
+                        binding.invert = false;
                         wcfg.AddAction(binding);
                     } else {
                         *iaAltBtn = *detected;
@@ -1526,6 +1526,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
                     binding.modifier = WizardConfig::Modifier::Any;
                     binding.input = *detected;
                     binding.hold = false;
+                    binding.invert = false;
                     wcfg.AddAction(binding);
                 } else {
                     *iaHat = *detected;
@@ -1670,15 +1671,6 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
     return applied;
 }
 
-struct PairHash {
-    template<typename T1, typename T2>
-    size_t operator()(const std::pair<T1, T2>& p) const {
-        size_t h1 = std::hash<T1>{}(p.first);
-        size_t h2 = std::hash<T2>{}(p.second);
-        return h1 ^ (h2 << 1);
-    }
-};
-
 template <typename... T>
 bool IsNodeType(Node *node)
 {
@@ -1694,13 +1686,31 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
     NodeLegacyControls *legacy = dynamic_cast<NodeLegacyControls *>(graph->GetActionNode(NodeTraits<NodeLegacyControls>::TypeName));
     legacy->enabled = true;
 
+    // Create an inverter for inverted assignments
+    NodeInvert *inverter = graph->AddDefaultNode<NodeInvert>();
+    std::unordered_map<Pin *, Pin *> invertedPins;
+    auto GetPossiblyInvertedPin = [&](Pin *in, bool invert) {
+        if(!invert) return in;
+        Pin *inverted;
+        auto it = invertedPins.find(in);
+        if(it == invertedPins.end()) {
+            Pin *inverterin = inverter->CreateNewInput(in->ptype);
+            graph->LinkPins(inverterin, in);
+            graph->UpdatePinMapping(inverter);
+            inverted = &inverter->outputs.back();
+        } else {
+            inverted = it->second;
+        }
+        return inverted;
+    };
+
     // Keep tabs on the Hat2Btn nodes we created because we don't want duplicates
-    std::unordered_map<std::pair<NodeJoystick *, int /*hat*/>, NodeHat2Buttons *, PairHash> hat2btns;
+    std::unordered_map<Pin *, NodeHat2Buttons *> hat2btns;
 
     // From an input assignment, return the Pin that provides the button signal
     // If it's a normal button, directly return the NodeJoystick pin
     // If it's a hat direction, create the Hat2Buttons node and link it to the NodeJoystick if required
-    // and return the correct output pin from the convertion node
+    // and return the correct output pin from the conversion node
     auto GetInputAssignmentPin = [&hat2btns, graph](InputAssignment &ia) -> Pin * {
         if(!ia.IsAssigned()) return NULL;
 
@@ -1708,17 +1718,17 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
             ButtonAssignment &ba = ia.As<ButtonAssignment>();
             if(std::holds_alternative<ButtonAssignment::HatButton>(ba.button)) {
                 ButtonAssignment::HatButton &hb = std::get<ButtonAssignment::HatButton>(ba.button);
+                Pin *hatpin = ba.jsnode->PinFromHat(hb.hat);
 
                 NodeHat2Buttons *convertor;
-                auto it = hat2btns.find({ba.jsnode, hb.hat});
+                auto it = hat2btns.find(hatpin);
                 if(it == hat2btns.end()) {
                     // Create the node if not existing and put it in the map
                     convertor = graph->AddDefaultNode<NodeHat2Buttons>();
 
-                    Pin *hatpin = ba.jsnode->PinFromHat(hb.hat);
                     assert(convertor->inputs.size() == 1);
                     graph->LinkPins(&convertor->inputs[0], hatpin);
-                    hat2btns[{ba.jsnode, hb.hat}] = convertor;
+                    hat2btns[hatpin] = convertor;
                 } else {
                     convertor = it->second;
                 }
@@ -1743,9 +1753,7 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
             return ha.jsnode->PinFromHat(ha.hat);
         } else if(ia.IsAxis()) {
             AxisAssignment &aa = ia.As<AxisAssignment>();
-            Pin *ret = aa.jsnode->PinFromAxis(aa.axis);
-            ret->context = aa.context;
-            return ret;
+            return aa.jsnode->PinFromAxis(aa.axis);
         }
         return NULL;
     };
@@ -1755,7 +1763,7 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
     // Create a sequence detector to detect in which order the modifiers have been pressed
     NodeSequence *seq = graph->AddDefaultNode<NodeSequence>();
     
-    // Link it to the modifier buttons
+    // Link the decoder to the modifier buttons
     if(wcfg.mod1.input.IsAssigned()) {
         Pin *output = GetInputAssignmentPin(wcfg.mod1.input);
         assert(output);
@@ -1855,8 +1863,11 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
     // From a modifier and input assignment, return the pin that provides the value
     // It will either return the joystick output pin or
     // link the joystick output to a filtering node and return the filtered pin
-    auto GetFilteredPinSrc = [&](WizardConfig::Modifier modifier, bool hold, InputAssignment &ia) -> Pin * {
+    auto GetFilteredPinSrc = [&](WizardConfig::Modifier modifier, bool hold, bool invert, InputAssignment &ia) -> Pin * {
         if(!ia.IsAssigned()) return NULL;
+
+        Pin *joyout = GetInputAssignmentPin(ia);
+        joyout = GetPossiblyInvertedPin(joyout, invert);
 
         NodeFilter *filter = NULL;
         NodeDLatch *latch = NULL;
@@ -1887,7 +1898,7 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
                 break;
             case WizardConfig::Modifier::Any:
                 // Ignore hold with Any modifier since it wouldn't do anything
-                return GetInputAssignmentPin(ia);
+                return joyout;
                 break;
             default: assert(0);
         }
@@ -1897,11 +1908,10 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
         if(ia.IsHat()) ptype = Pin::type::Hat;
 
         Pin *in = filter->CreateNewInput(ptype);
+        graph->LinkPins(in, joyout);
         graph->UpdatePinMapping(filter);
         Pin *out = &filter->outputs.back();
 
-        Pin *joyout = GetInputAssignmentPin(ia);
-        graph->LinkPins(in, joyout);
 
         // Route through DLatch node for hold buttons
         if(hold) {
@@ -1918,7 +1928,7 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
     for(auto &action: wcfg.actions) {
         if(action.nodeType.empty() || action.pinName.empty()) continue;
 
-        Pin *src = GetFilteredPinSrc(action.modifier, action.hold, action.input);
+        Pin *src = GetFilteredPinSrc(action.modifier, action.hold, action.invert, action.input);
         if(src) {
             Node *node = graph->GetActionNode(action.nodeType);
             node->enabled = true;
@@ -1933,7 +1943,7 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
     for(auto &keybind: wcfg.keybinds) {
         if(keybind.bind.key == 0) continue;
 
-        Pin *src = GetFilteredPinSrc(keybind.modifier, keybind.hold, keybind.input);
+        Pin *src = GetFilteredPinSrc(keybind.modifier, keybind.hold, false, keybind.input);
         if(src) {
             kb->enabled = true;
             Pin *dst = kb->CreateNewKeyBinding(keybind.bind);

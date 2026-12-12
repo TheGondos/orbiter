@@ -45,10 +45,6 @@ Pin *Node::AddOutput(const char *iname, const char *dname, Pin::type type) {
                         float saturation = o["saturation"].get<crude_json::number>();
                         ret->context.saturation = saturation;
                     }
-                    if(o.contains("flip")) {
-                        bool flip = o["flip"].get<crude_json::boolean>();
-                        ret->context.flip = flip;
-                    }
                     if(o.contains("rescale")) {
                         bool rescale = o["rescale"].get<crude_json::boolean>();
                         ret->context.rescale = rescale;
@@ -240,8 +236,6 @@ void Node::ToJSON(crude_json::value &out)
             pin["deadzone"] = n.context.deadzone;
         if(n.context.saturation != 1.0f)
             pin["saturation"] = n.context.saturation;
-        if(n.context.flip)
-            pin["flip"] = true;
         if(n.context.rescale)
             pin["rescale"] = true;
         out["outputs"].push_back(pin);

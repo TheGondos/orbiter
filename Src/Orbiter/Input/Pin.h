@@ -77,7 +77,6 @@ public:
     struct Context {
         float deadzone = 0.0f;
         float saturation = 1.0f;
-        bool flip = false;
         bool rescale = false;
     } context;
 
