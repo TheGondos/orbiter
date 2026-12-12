@@ -70,39 +70,24 @@ class InputDetector {
     struct AxisCandidate {
         NodeJoystick *jsnode = NULL;
         int bestRange = 0;
-        int axis;
-        std::chrono::steady_clock::time_point when;
+        int axis = -1;
+        std::chrono::steady_clock::time_point when{};
         bool found = false;
 
-        void Reset() {
-            bestRange = 0;
-            found = false;
-        }
+        void Reset() { *this = AxisCandidate{}; }
         void Update(NodeJoystick *js, int best, int ax);
-        bool Found() { return found; }
+        bool Found() const { return found; }
     };
 
     std::vector<Node *> nodes;
-    std::unordered_map<NodeJoystick*, std::vector<AxisRange>> axisRanges;
+    std::unordered_map<NodeJoystick *, std::vector<AxisRange>> axisRanges;
     std::optional<ButtonAssignment> detectedButton;
     std::optional<HatAssignment> detectedHat;
     std::optional<AxisAssignment> detectedAxis;
 
     AxisCandidate bestCandidate;
 public:
-    void Reset() {
-        detectedButton.reset();
-        detectedHat.reset();
-        detectedAxis.reset();
-        bestCandidate.Reset();
-
-        for(auto &[nodejs, vaxis]: axisRanges) {
-            for(auto &range: vaxis) {
-                range.min = 0;
-                range.max = 0;
-            }
-        }
-    }
+    void Reset();
     void Reset(const std::vector<std::unique_ptr<Node>> &n);
     std::optional<ButtonAssignment> DetectButton();
     std::optional<HatAssignment>    DetectHat();

@@ -256,49 +256,54 @@ bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> no
 
     return true;
 }
-
 void InputDetector::AxisCandidate::Update(NodeJoystick *js, int best, int ax) {
-    if(found) return; // we already made our bed
-    if(best < bestRange) return;
-    if(best < DETECT_RANGE) return;
+    if (found || best <= DETECT_RANGE) return;
 
-    // new better candidate
-    if(jsnode != js || ax != axis) {
-        when = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
+
+    if (jsnode != js || axis != ax) {
+        // Another axis must do strictly better to take over
+        if (best <= bestRange) return;
+
         jsnode = js;
-        bestRange = best;
         axis = ax;
-    } else {
-        bestRange = best;
-        auto now = std::chrono::steady_clock::now();
-        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - when);
+        when = now;
+    } else if (now - when >= std::chrono::milliseconds(DETECT_TIME_MS)) {
+        found = true;
+    }
 
-        if(elapsed.count() >= DETECT_TIME_MS && bestRange > DETECT_RANGE) {
-            found = true;
-        }
+    bestRange = best;
+}
+
+void InputDetector::Reset() {
+    detectedButton.reset();
+    detectedHat.reset();
+    detectedAxis.reset();
+    bestCandidate.Reset();
+    axisRanges.clear();
+
+    // Take a fresh baseline from the current stick positions
+    for (Node *node : nodes) {
+        auto *jsnode = dynamic_cast<NodeJoystick *>(node);
+        if (!jsnode || !jsnode->IsAttached()) continue;
+
+        auto state = jsnode->GetJoystick()->GetState();
+        auto &ranges = axisRanges[jsnode];
+        for (auto val : state->axis)
+            ranges.emplace_back(val);
     }
 }
 
 void InputDetector::Reset(const std::vector<std::unique_ptr<Node>> &n) {
-    axisRanges.clear();
-    bestCandidate = {};
-    detectedButton.reset();
-    detectedHat.reset();
-    detectedAxis.reset();
     nodes.clear();
     for(auto &node: n) {
-        NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node.get());
+        NodeJoystick *jsnode = dynamic_cast<NodeJoystick *>(node.get());
         if(jsnode && jsnode->IsAttached()) {
-            nodes.push_back(jsnode);
             jsnode->enabled = true;
-            Joystick *joy = jsnode->GetJoystick();
-            assert(joy);
-            auto jstate = joy->GetState();
-            for(auto &val: jstate->axis) {
-                axisRanges[jsnode].emplace_back(val);
-            }
+            nodes.push_back(jsnode);
         }
     }
+    Reset();
 }
 
 std::optional<ButtonAssignment> InputDetector::DetectButton()
@@ -611,6 +616,7 @@ bool GraphWizard::AssignAxis(const char *str_id, InputAssignment &assignment)
     } else {
         if(ImGui::Button("Assign axis...", ImVec2(-FLT_MIN,0.0f))) {
             detector.Reset();
+            assignment.Reset();
             assignActiveId = id;
         }
     }
